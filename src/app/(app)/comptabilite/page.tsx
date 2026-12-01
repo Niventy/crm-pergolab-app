@@ -19,6 +19,7 @@ export default async function ComptabilitePage({
   if (!s.admin) notFound();
 
   const profils = await db.query.profiles.findMany({
+    where: (p, { eq }) => eq(p.actif, true),
     orderBy: (p, { asc }) => [asc(p.nom)],
   });
 

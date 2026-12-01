@@ -1,9 +1,15 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { comptesGoogle } from "@/db/schema";
+import { comptesGoogle, parametres } from "@/db/schema";
+import {
+  CLE_BOITE_OFFRE,
+  CLE_EMAIL_BIENVENUE,
+  envoyerApercuBienvenue,
+  getBoiteOffre,
+} from "@/lib/email-bienvenue";
 import { currentProfile } from "@/lib/current-user";
 import { jetonAcces } from "@/lib/google-oauth";
 import { adresseDe, resolveSender } from "@/lib/email-sender";
@@ -42,4 +48,37 @@ export async function testerGoogle() {
     html: `<p style="font-family:Arial,sans-serif">Ta boîte <b>${to}</b> envoie bien les emails du CRM (devis, espace client, schémas à signer).</p>`,
   });
   return r.ok ? { ok: true as const, error: null, to } : { ok: false as const, error: r.error };
+}
+
+// ---- Email de bienvenue (boîte partagée offre@) : admin uniquement ----
+export async function activerBienvenue(actif: boolean) {
+  const moi = await currentProfile();
+  if (moi?.role !== "admin") return { ok: false as const, error: "Réservé à l'admin." };
+  if (actif && !(await getBoiteOffre())) return { ok: false as const, error: "Connecte d'abord la boîte offre@." };
+  await db
+    .insert(parametres)
+    .values({ cle: CLE_EMAIL_BIENVENUE, valeur: { actif }, updatedBy: moi.id })
+    .onConflictDoUpdate({ target: parametres.cle, set: { valeur: { actif }, updatedAt: new Date(), updatedBy: moi.id } });
+  revalidatePath("/reglages/google");
+  return { ok: true as const, error: null };
+}
+
+export async function apercuBienvenue() {
+  const moi = await currentProfile();
+  if (!moi) return { ok: false as const, error: "Non connecté." };
+  const r = await envoyerApercuBienvenue(moi.email);
+  return r.ok ? { ok: true as const, error: null, to: moi.email } : { ok: false as const, error: r.error };
+}
+
+export async function deconnecterOffre() {
+  const moi = await currentProfile();
+  if (moi?.role !== "admin") return { ok: false as const, error: "Réservé à l'admin." };
+  const b = await getBoiteOffre();
+  if (b)
+    await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(b.refreshToken)}`, {
+      method: "POST",
+    }).catch(() => null);
+  await db.delete(parametres).where(inArray(parametres.cle, [CLE_BOITE_OFFRE, CLE_EMAIL_BIENVENUE]));
+  revalidatePath("/reglages/google");
+  return { ok: true as const, error: null };
 }

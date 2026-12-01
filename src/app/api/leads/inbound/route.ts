@@ -1,6 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { and, desc, isNull, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { envoyerBienvenue } from "@/lib/email-bienvenue";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { stageEntree } from "@/lib/pipeline-server";
@@ -169,6 +171,13 @@ export async function POST(req: Request) {
   revalidatePath("/kanban");
   revalidatePath("/liste");
   revalidatePath("/dashboard");
+
+  // 7) Email de bienvenue depuis offre@ (si activé dans Réglages), après la réponse.
+  //    Pas pour une re-soumission du même contact : il l'a déjà reçu.
+  if (created?.id && emailVal && !resoumission) {
+    const id = created.id;
+    after(() => envoyerBienvenue(id));
+  }
 
   return Response.json({ ok: true, id: created?.id, nom }, { status: 201 });
 }

@@ -230,6 +230,10 @@ export default async function LeadPage({
       contenu: e.contenu ?? "",
     })),
   ];
+  // Listes de choix : membres actifs (+ le responsable / métreur actuel s'il est parti).
+  const membresChoix = profiles.filter(
+    (p) => p.actif || p.id === lead.assignedTo || p.id === lead.poseAssignedTo,
+  );
   const handles = new Set(profiles.map((p) => handleOf(p).toLowerCase()));
 
   // ----- Bandeau prospection -----
@@ -546,7 +550,7 @@ export default async function LeadPage({
           today={today}
           prospection={prospection}
           client={clientHeader}
-          profiles={profiles}
+          profiles={membresChoix}
           poseurs={poseurs}
           currentUserId={user?.id ?? null}
         />
@@ -612,7 +616,7 @@ export default async function LeadPage({
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <NoteComposer leadId={lead.id} profiles={profiles} currentUserId={user?.id ?? null} />
+                <NoteComposer leadId={lead.id} profiles={profiles.filter((p) => p.actif)} currentUserId={user?.id ?? null} />
                 <FilActivite
                   items={fil}
                   handles={handles}
@@ -675,7 +679,7 @@ export default async function LeadPage({
                 <Bloc titre="Chantier — planning & équipe" id="chantier" accent>
                   <Chantier
                     leadId={lead.id}
-                    profiles={profiles}
+                    profiles={membresChoix}
                     poseurs={poseurs}
                     poseurId={lead.poseurId}
                     adresseClient={adresseClient}

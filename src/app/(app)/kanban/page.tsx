@@ -58,7 +58,7 @@ export default async function KanbanPage({
         <h1 className="text-display text-2xl">Kanban</h1>
         <MonthSelect value={moisSel} options={options} />
         <div className="ml-auto">
-          <NouveauProspect profiles={profiles} currentUserId={user?.id ?? null} />
+          <NouveauProspect profiles={profiles.filter((p) => p.actif)} currentUserId={user?.id ?? null} />
         </div>
       </div>
       {/* key = mois : force la ré-initialisation du board quand le filtre change */}

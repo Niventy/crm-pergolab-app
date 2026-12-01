@@ -6,6 +6,8 @@ import { currentProfile } from "@/lib/current-user";
 import { formatHorodatage } from "@/lib/format";
 import { ReglagesNav } from "../reglages-nav";
 import { GoogleClient, type LigneGoogle } from "./google-client";
+import { BienvenueClient } from "./bienvenue-client";
+import { EXEMPLE_FORM, SUJET_BIENVENUE, bienvenueActif, getBoiteOffre, htmlBienvenue } from "@/lib/email-bienvenue";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +19,7 @@ const MESSAGES: Record<string, string> = {
   droits: "Coche toutes les autorisations demandées (envoi d'emails notamment), puis recommence.",
   echange: "Google a refusé la connexion : recommence dans quelques instants.",
   access_denied: "Connexion annulée.",
+  admin: "Réservé à l'admin.",
 };
 
 // Ouverte à toute l'équipe : chacun connecte SA boîte Google (envoi des devis,
@@ -39,6 +42,7 @@ export default async function ReglagesGooglePage({
     })
     .from(profiles)
     .leftJoin(comptesGoogle, eq(comptesGoogle.userId, profiles.id))
+    .where(eq(profiles.actif, true))
     .orderBy(asc(profiles.nom));
   const lignes: LigneGoogle[] = rows.map((r) => ({
     userId: r.userId,
@@ -51,6 +55,7 @@ export default async function ReglagesGooglePage({
     moi: r.userId === moi?.id,
   }));
   const oauth = !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET;
+  const [boiteOffre, actifBienvenue] = await Promise.all([getBoiteOffre(), bienvenueActif()]);
 
   return (
     <main className="mx-auto w-full max-w-4xl flex-1 space-y-5 px-6 py-6 pb-28">
@@ -78,6 +83,16 @@ export default async function ReglagesGooglePage({
         </p>
       ) : null}
       <GoogleClient lignes={lignes} oauth={oauth} admin={moi?.role === "admin"} />
+      <BienvenueClient
+        boite={
+          boiteOffre ? { email: boiteOffre.email, connecteLe: formatHorodatage(new Date(boiteOffre.connecteAt)) } : null
+        }
+        actif={actifBienvenue}
+        admin={moi?.role === "admin"}
+        oauth={oauth}
+        sujet={SUJET_BIENVENUE}
+        html={htmlBienvenue(EXEMPLE_FORM)}
+      />
     </main>
   );
 }

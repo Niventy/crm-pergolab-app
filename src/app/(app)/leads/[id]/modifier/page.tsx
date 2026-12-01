@@ -40,7 +40,7 @@ export default async function EditLeadPage({
       <EditForm
         lead={admin ? lead : { ...lead, montantAchat: null }}
         stages={stages}
-        profiles={profiles}
+        profiles={profiles.filter((p) => p.actif || p.id === lead.assignedTo || p.id === lead.poseAssignedTo)}
         admin={admin}
         client={lead.statut === "gagnee"}
       />

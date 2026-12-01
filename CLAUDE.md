@@ -241,7 +241,8 @@ recherche ⌘K et de la Liste (bouton « afficher »).
   menu mobile ; recherche globale flottante en bas (⌘K) → pages avec `pb-24/28`.
 
 ## Modèle de données (Drizzle, `src/db/schema.ts`)
-profiles (id=auth.users, email, nom, role admin|membre, objectif_mensuel) ·
+profiles (id=auth.users, email, nom, role admin|membre, objectif_mensuel, **actif** — false = parti :
+compte Supabase banni, absent des listes de choix, nom gardé dans l'historique) ·
 stages (nom, **code**, position, couleur, cycle, is_gagnee, is_perdue) ·
 leads (identité, source/campagne, stage_id, assigned_to, statut, montant HT,
 **montant_ttc**, RDV, relance, métriques commerciales, acompte_encaisse,
@@ -271,6 +272,10 @@ sociale) + `siret` + `tva_intracom` → Pennylane `company_customer` (type mémo
   (inbound, création, modification, champs en place) — Meta/Make envoient le CP en
   nombre, « 06000 » arrivait « 6000 » ⇒ département 60 ; 4 chiffres = zéro remis.
   Migration 0031 rattrape les données existantes.
+  **Email de bienvenue** (`lib/email-bienvenue.ts`) : à chaque NOUVEAU lead inbound avec email (pas une
+  re-soumission), dans `after()`, depuis la boîte partagée offre@pergolab.fr (connectée par l'admin dans
+  Réglages → Boîtes Google, `parametres.boite_offre` ; activation `parametres.email_bienvenue.actif`) ;
+  journal `echanges` type `email`. Contenu = arguments du site pergolab.fr (ne pas inventer de chiffres).
 - **Pennylane** (`src/lib/pennylane.ts`) : client, devis (lignes recréées à chaque
   enregistrement), factures (une ligne HT par taux, `special_mention`), PDF, statut.
   Lignes relues : la description est TOUJOURS reprise (`descriptionTexteBrut` convertit

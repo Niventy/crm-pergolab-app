@@ -62,6 +62,9 @@ export const profiles = pgTable("profiles", {
   role: text("role").notNull().default("membre"),
   // Objectif de CA mensuel (HT) fixé par l'admin → barre de progression.
   objectifMensuel: numeric("objectif_mensuel", { precision: 12, scale: 2 }),
+  // false = a quitté l'équipe : accès coupé (compte Supabase banni), absent des
+  // listes de choix (responsable, @mentions, objectifs) ; son nom reste dans l'historique.
+  actif: boolean("actif").notNull().default(true),
 });
 
 // ---------------------------------------------------------------------------

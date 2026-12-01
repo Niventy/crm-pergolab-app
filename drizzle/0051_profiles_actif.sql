@@ -1,0 +1,1 @@
+ALTER TABLE "profiles" ADD COLUMN "actif" boolean DEFAULT true NOT NULL;

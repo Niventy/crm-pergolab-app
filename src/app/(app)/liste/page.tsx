@@ -41,7 +41,7 @@ export default async function ListePage() {
           {leads.length} prospect{leads.length > 1 ? "s" : ""}
         </span>
         <div className="ml-auto self-center">
-          <NouveauProspect profiles={profiles} currentUserId={user?.id ?? null} />
+          <NouveauProspect profiles={profiles.filter((p) => p.actif)} currentUserId={user?.id ?? null} />
         </div>
       </div>
       <ListeTable
