@@ -45,7 +45,7 @@ export type EtatFacturation = {
   ttcFacture: number; // factures actives uniquement
   resteTtc: number;
   resteParTaux: { taux: number; ht: number }[];
-  echeancier: [number, number, number];
+  echeancier: [number, number];
   syncError: string | null;
 };
 

@@ -85,7 +85,9 @@ export function StageMover({
     start(async () => {
       const r = await changerEtape(leadId, target.id, commentaire, raison || null);
       if (r.ok) {
-        toast.success(`Déplacé en « ${target.nom} »`);
+        if (r.avertissement)
+          toast.warning(`Déplacé en « ${target.nom} »`, { description: r.avertissement, duration: 10000 });
+        else toast.success(`Déplacé en « ${target.nom} »`);
         setTarget(null);
         setCommentaire("");
         setRaison("");

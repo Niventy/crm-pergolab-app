@@ -126,8 +126,9 @@ export function ActivitePills({
   function run(type: string, options?: { label?: string; nextRelanceDate?: string }) {
     startTransition(async () => {
       try {
-        await logActivite(leadId, type, options);
-        toast.success("Activité enregistrée");
+        const r = await logActivite(leadId, type, options);
+        if (r.avertissement) toast.warning("Commande enregistrée", { description: r.avertissement, duration: 10000 });
+        else toast.success("Activité enregistrée");
         setMode(null);
         setCustomLabel("");
         setRelanceDate(dansSeptJours());

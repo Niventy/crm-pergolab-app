@@ -3,7 +3,24 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { reduireImage } from "@/lib/reduire-image";
-import { Camera, Check, CircleOff, FileText, Home, Loader2, Minus, Plus } from "lucide-react";
+import {
+  AlertTriangle,
+  Camera,
+  Check,
+  CheckCircle2,
+  CircleOff,
+  ClipboardList,
+  FileText,
+  Home,
+  Images,
+  Loader2,
+  Minus,
+  Pencil,
+  Plus,
+  Ruler,
+  ShieldCheck,
+} from "lucide-react";
+import type { ReferencesSchema } from "@/lib/chantier-validation";
 import {
   COULEURS_RAL,
   libellePose,
@@ -15,8 +32,11 @@ import {
 import {
   COTE_LABEL,
   COTES,
+  ecartsConfig,
   estFermeture,
   OUVERTURES,
+  resumeConfig,
+  resumeDetails,
   SOLS,
   type ConfigClient,
   type Cote,
@@ -60,6 +80,10 @@ export function Configurateur({
   documents,
   conseiller,
   photosActives,
+  adv,
+  detailsInitiaux,
+  references,
+  reference,
 }: {
   jeton: string;
   initiale: ConfigClient;
@@ -67,22 +91,41 @@ export function Configurateur({
   documents: { id: string; nom: string }[];
   conseiller: string | null;
   photosActives: boolean;
+  // Mode CORRECTION par l'ADV (fiche) : pré-rempli avec le schéma envoyé par le
+  // client, sans photos ni case d'accord ; enregistre via une server action.
+  adv?: {
+    mode?: "corriger" | "preparer"; // préparer = l'équipe remplit le plan AVANT le client
+    detailsInitiaux: DetailsClient;
+    onEnregistrer: (c: ConfigClient, d: DetailsClient) => Promise<{ ok: boolean; error?: string | null }>;
+    onAnnuler: () => void;
+  };
+  detailsInitiaux?: DetailsClient | null; // client : précisions du plan préparé par l'équipe
+  // Client : ce qu'il doit avoir sous les yeux (devis signé, relevé, plan
+  // préparé, photos du chantier prises par l'équipe).
+  references?: ReferencesSchema & { photos: { id: string; nom: string }[] };
+  reference?: ConfigClient | null; // devis signé + métré : écarts montrés au client avant validation
 }) {
   const router = useRouter();
   const [c, setC] = useState<ConfigClient>(initiale);
-  const [details, setDetails] = useState<DetailsClient>({
-    coteMaison: initiale.pose === "adossee" ? "back" : null,
-    ouvertureLames: null,
-    sol: null,
-    solPrecision: null,
-    hauteurDispoMm: null,
-    photos: [],
-  });
+  const [details, setDetails] = useState<DetailsClient>(
+    adv?.detailsInitiaux ?? (detailsInitiaux ? { ...detailsInitiaux, photos: [] } : null) ?? {
+      coteMaison: initiale.pose === "adossee" ? "back" : null,
+      ouvertureLames: null,
+      sol: null,
+      solPrecision: null,
+      hauteurDispoMm: null,
+      photos: [],
+    },
+  );
   const [coteOuvert, setCoteOuvert] = useState<Cote | null>(null);
   const [autreCouleur, setAutreCouleur] = useState(!RAL.includes(initiale.couleur));
   const [photos, setPhotos] = useState<{ id: string; apercu: string }[]>([]);
   const [envoiPhoto, setEnvoiPhoto] = useState(false);
   const [accord, setAccord] = useState(false);
+  // Plan préparé par l'équipe : le client le RELIT (tout est pré-validé) et ne
+  // reconfigure que s'il veut modifier un point.
+  const [revue, setRevue] = useState(!adv && !!references?.prepare);
+  const [confirmer, setConfirmer] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
 
@@ -101,6 +144,11 @@ export function Configurateur({
     modele.lames && !details.ouvertureLames ? "le sens d'ouverture des lames" : null,
     !details.sol ? "le type de sol" : null,
   ].filter((x): x is string => !!x);
+  const enRevue = revue && !manque.length;
+  const optionsSM = options as OptionSM[];
+  const recap = resumeConfig(c, optionsSM);
+  const recapPose = resumeDetails(details);
+  const ecarts = reference ? ecartsConfig(c, reference, optionsSM) : [];
 
   function choisirPose(p: Pose) {
     set("pose", p);
@@ -148,6 +196,12 @@ export function Configurateur({
   async function envoyer() {
     setEnvoi(true);
     setErreur(null);
+    if (adv) {
+      const r = await adv.onEnregistrer(c, details).catch(() => ({ ok: false, error: "Échec de l'enregistrement." }));
+      if (!r.ok) setErreur(r.error ?? "Échec de l'enregistrement.");
+      setEnvoi(false);
+      return;
+    }
     try {
       const res = await fetch(`/espace/${jeton}/validation`, {
         method: "POST",
@@ -168,17 +222,85 @@ export function Configurateur({
   }
 
   return (
-    <div className="space-y-6">
-      <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-muted-foreground">
-        Votre configuration est pré-remplie d&apos;après votre devis signé. Vérifiez et ajustez chaque
-        élément : toute modification sera vérifiée par {conseiller ?? "votre conseiller"} avant la
-        fabrication (elle peut modifier le prix).
-      </p>
-
+    // 2 colonnes quand le BLOC est large (espace client sur ordinateur) ; une
+    // seule dans la fiche CRM (colonne étroite). Gauche collante : repères +
+    // dessin ; droite : les étapes.
+    <div className="@container">
+    <div className="space-y-6 @4xl:grid @4xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] @4xl:items-start @4xl:gap-8 @4xl:space-y-0">
+    <div className="space-y-4 @4xl:sticky @4xl:top-4 @4xl:max-h-[calc(100vh-2rem)] @4xl:overflow-y-auto">
       <div className="rounded-xl bg-slate-50 p-3">
         <SchemaSVG config={c} coteMaison={coteMaison} nom={nom} />
       </div>
+      {adv?.mode === "preparer" ? (
+        <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900">
+          Plan technique préparé par l&apos;équipe (d&apos;après la visite de métré). Le client le retrouvera
+          pré-rempli dans son espace, avec son devis signé, le relevé et les photos du chantier en référence,
+          puis le vérifiera et l&apos;enverra.
+        </p>
+      ) : adv ? (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          Correction du schéma envoyé par le client. Le client signera cette version corrigée : prévenez-le
+          des changements.
+        </p>
+      ) : (
+        <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-muted-foreground">
+          Votre configuration est pré-remplie d&apos;après{" "}
+          {references?.prepare ? `le plan préparé par ${references.prepare.par}` : "votre devis signé"}. Vérifiez et ajustez chaque
+          élément : toute modification sera vérifiée par {conseiller ?? "votre conseiller"} avant la
+          fabrication (elle peut modifier le prix).
+        </p>
+      )}
 
+      {!adv && references ? <ReferencesClient refs={references} jeton={jeton} /> : null}
+
+    </div>
+
+    <div className="space-y-6">
+      {enRevue ? (
+        <section className="space-y-4">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+            <p className="flex items-center gap-2 text-sm font-bold text-emerald-900">
+              <ShieldCheck className="size-5" /> Votre chantier, préparé et pré-validé par{" "}
+              {references?.prepare?.par ?? "votre conseiller"}
+            </p>
+            <p className="mt-1 text-xs text-emerald-900/80">
+              Tout est déjà rempli d&apos;après la visite de métré. Relisez chaque point : s&apos;il est
+              juste, vous n&apos;avez rien à modifier.
+            </p>
+          </div>
+          <ul className="divide-y divide-border rounded-xl border border-border bg-white">
+            {[...recap, ...recapPose].map((l) => (
+              <li key={l} className="flex items-start gap-2.5 px-3 py-2.5 text-sm">
+                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                <span>{l}</span>
+              </li>
+            ))}
+          </ul>
+          {erreur ? <p className="text-sm font-medium text-red-700">{erreur}</p> : null}
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setRevue(false)}
+              className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border bg-white px-4 py-2.5 text-sm font-semibold hover:bg-muted"
+            >
+              <Pencil className="size-4" /> Je souhaite modifier un élément
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmer(true)}
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+            >
+              <Check className="size-4" /> Je valide ce chantier
+            </button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Après votre validation, {conseiller ?? "votre conseiller"} fait une dernière vérification puis
+            vous envoie par email le document à <b>signer électroniquement</b> : c&apos;est la dernière étape
+            avant la fabrication.
+          </p>
+        </section>
+      ) : (
+      <>
       {/* 1 · Modèle */}
       <Etape n={1} titre="Modèle">
         <div className="grid grid-cols-2 gap-2">
@@ -224,6 +346,14 @@ export function Configurateur({
         <p className="text-xs text-muted-foreground">
           Largeur = côté avant ; avancée = profondeur depuis la maison. Hors tout, poteaux compris.
         </p>
+        {!adv && references?.metre && (references.metre.largeurMm || references.metre.avanceeMm) ? (
+          <p className="flex items-center gap-1.5 rounded-lg bg-sky-50 px-2.5 py-1.5 text-xs text-sky-900">
+            <Ruler className="size-3.5 shrink-0" />
+            Relevé lors de la visite de métré : {mmTexte(references.metre.largeurMm)} ×{" "}
+            {mmTexte(references.metre.avanceeMm)}
+            {references.metre.hauteurMm ? ` · H ${mmTexte(references.metre.hauteurMm)}` : ""}
+          </p>
+        ) : null}
       </Etape>
 
       {/* 4 · Coloris */}
@@ -431,7 +561,13 @@ export function Configurateur({
           <ChampMm label="" valeur={details.hauteurDispoMm} onChange={(v) => setD("hauteurDispoMm", v)} />
         </Question>
         <Question label="Photos de l'emplacement (facultatif)" aide="Le mur, le sol et les accès.">
-          {photosActives ? (
+          {adv ? (
+            <p className="text-sm text-muted-foreground">
+              {details.photos.length
+                ? `${details.photos.length} photo(s) envoyée(s) par le client : bloc Documents (« Photo client — … »).`
+                : "Aucune photo envoyée par le client."}
+            </p>
+          ) : photosActives ? (
             <div className="flex flex-wrap gap-2">
               {photos.map((p) => (
                 // eslint-disable-next-line @next/next/no-img-element -- aperçu local (blob:)
@@ -461,7 +597,7 @@ export function Configurateur({
         </Question>
       </Etape>
 
-      {documents.length ? (
+      {documents.length && !adv ? (
         <div className="space-y-1.5">
           <p className="text-sm font-semibold">Documents techniques à consulter</p>
           {documents.map((d) => (
@@ -479,34 +615,151 @@ export function Configurateur({
       ) : null}
 
       {/* Validation */}
+      {adv ? (
+        <section className="space-y-3 border-t border-border pt-4">
+          {manque.length ? <p className="text-sm text-amber-700">Précisez encore {manque.join(", ")}.</p> : null}
+          {erreur ? <p className="text-sm font-medium text-red-700">{erreur}</p> : null}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={adv.onAnnuler}
+              disabled={envoi}
+              className="rounded-full border border-border bg-white px-4 py-2 text-sm font-semibold hover:bg-muted"
+            >
+              Annuler
+            </button>
+            <button
+              type="button"
+              onClick={envoyer}
+              disabled={envoi || !!manque.length}
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
+            >
+              {envoi ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+              {adv.mode === "preparer" ? "Enregistrer le plan technique" : "Enregistrer la correction"}
+            </button>
+          </div>
+        </section>
+      ) : (
       <section className="space-y-3 border-t border-border pt-4">
-        <label className="flex items-start gap-2 rounded-xl border border-border bg-white p-3 text-sm">
-          <input
-            type="checkbox"
-            checked={accord}
-            onChange={(e) => setAccord(e.target.checked)}
-            className="mt-0.5 size-4 accent-[var(--primary)]"
-          />
-          <span>
-            Je confirme que cette configuration correspond à ma pergola (modèle, dimensions, pose,
-            coloris, fermetures, équipements{documents.length ? ", documents techniques" : ""}) et je
-            demande le lancement de la fabrication après vérification par Pergolab.
-          </span>
-        </label>
         {manque.length ? <p className="text-sm text-amber-700">Précisez encore {manque.join(", ")}.</p> : null}
         {erreur ? <p className="text-sm font-medium text-red-700">{erreur}</p> : null}
-        <div className="flex justify-end">
+        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+          {references?.prepare ? (
+            <button
+              type="button"
+              onClick={() => setRevue(true)}
+              disabled={!!manque.length}
+              className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border bg-white px-4 py-2.5 text-sm font-semibold hover:bg-muted disabled:opacity-40"
+            >
+              Revenir au récapitulatif
+            </button>
+          ) : null}
           <button
             type="button"
-            onClick={envoyer}
-            disabled={envoi || envoiPhoto || !!manque.length || !accord}
-            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
+            onClick={() => setConfirmer(true)}
+            disabled={envoiPhoto || !!manque.length}
+            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
           >
-            {envoi ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
-            Valider mon schéma de production
+            <Check className="size-4" /> Je valide ce chantier
           </button>
         </div>
+        <p className="text-xs text-muted-foreground">
+          Après votre validation, {conseiller ?? "votre conseiller"} fait une dernière vérification puis vous
+          envoie par email le document à <b>signer électroniquement</b> : c&apos;est la dernière étape avant
+          la fabrication.
+        </p>
       </section>
+      )}
+      </>
+      )}
+    </div>
+    </div>
+
+    {confirmer && !adv ? (
+      <div
+        className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="titre-confirmation"
+      >
+        <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl">
+          <h2 id="titre-confirmation" className="text-lg font-bold">
+            Confirmez-vous votre chantier ?
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Vérifiez une dernière fois : <b>c&apos;est exactement ce qui sera fabriqué et posé</b>.
+          </p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <div className="rounded-xl bg-slate-50 p-2">
+              <SchemaSVG config={c} coteMaison={coteMaison} nom={nom} />
+            </div>
+            <ul className="space-y-1 text-sm">
+              {[...recap, ...recapPose].map((l) => (
+                <li key={l} className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                  <span>{l}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {reference ? (
+            ecarts.length ? (
+              <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                <p className="flex items-center gap-1.5 font-semibold">
+                  <AlertTriangle className="size-4" /> Différences avec votre devis signé
+                </p>
+                <ul className="mt-1 space-y-0.5">
+                  {ecarts.map((e) => (
+                    <li key={e}>· {e}</li>
+                  ))}
+                </ul>
+                <p className="mt-1 text-xs">Ces changements peuvent modifier le prix : votre conseiller vous le confirmera.</p>
+              </div>
+            ) : (
+              <p className="mt-4 flex items-center gap-1.5 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
+                <CheckCircle2 className="size-4" /> Conforme à votre devis signé.
+              </p>
+            )
+          ) : null}
+          <label className="mt-4 flex items-start gap-2 rounded-xl border-2 border-primary/40 bg-white p-3 text-sm">
+            <input
+              type="checkbox"
+              checked={accord}
+              onChange={(e) => setAccord(e.target.checked)}
+              className="mt-0.5 size-4 shrink-0 accent-[var(--primary)]"
+            />
+            <span>
+              Oui, j&apos;ai vérifié chaque élément (modèle, dimensions, pose, coloris, fermetures,
+              équipements, précisions de pose) et je valide ce chantier tel qu&apos;il sera fabriqué. Je recevrai
+              ensuite par email le document à signer électroniquement, dernière étape avant la fabrication.
+            </span>
+          </label>
+          {erreur ? <p className="mt-2 text-sm font-medium text-red-700">{erreur}</p> : null}
+          <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmer(false);
+                setAccord(false);
+              }}
+              disabled={envoi}
+              className="rounded-full border border-border bg-white px-4 py-2.5 text-sm font-semibold hover:bg-muted"
+            >
+              Non, je revérifie
+            </button>
+            <button
+              type="button"
+              onClick={envoyer}
+              disabled={envoi || !accord}
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
+            >
+              {envoi ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+              Oui, je valide mon chantier
+            </button>
+          </div>
+        </div>
+      </div>
+    ) : null}
     </div>
   );
 }
@@ -715,5 +968,94 @@ function ChampMm({
         <span>mm</span>
       </div>
     </label>
+  );
+}
+
+const mmTexte = (v: number | null | undefined) => (v ? `${v.toLocaleString("fr-FR")} mm` : "—");
+const dateFr = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }) : null;
+const POSE_TXT: Record<string, string> = { adossee: "Adossée", autoportee: "Autoportée" };
+
+// Encadré « Vos références » : ce que le client doit voir en refaisant son plan.
+function ReferencesClient({
+  refs,
+  jeton,
+}: {
+  refs: ReferencesSchema & { photos: { id: string; nom: string }[] };
+  jeton: string;
+}) {
+  if (!refs.devis && !refs.metre && !refs.prepare && !refs.photos.length) return null;
+  return (
+    <section className="space-y-3 rounded-xl border border-sky-200 bg-sky-50/50 p-3">
+      <p className="text-sm font-bold text-sky-950">Vos références pour vérifier votre plan</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {refs.devis ? (
+          <div className="rounded-lg bg-white p-2.5 text-xs">
+            <p className="mb-1 flex items-center gap-1.5 font-semibold">
+              <FileText className="size-3.5 text-primary" /> Votre devis signé
+              {refs.devis.numero ? ` n° ${refs.devis.numero}` : ""}
+              {refs.devis.signeLe ? ` du ${dateFr(refs.devis.signeLe)}` : ""}
+            </p>
+            <ul className="space-y-0.5 text-muted-foreground">
+              {refs.devis.resume.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {refs.metre ? (
+          <div className="rounded-lg bg-white p-2.5 text-xs">
+            <p className="mb-1 flex items-center gap-1.5 font-semibold">
+              <Ruler className="size-3.5 text-primary" /> Relevé de la visite de métré
+            </p>
+            <ul className="space-y-0.5 text-muted-foreground">
+              <li>
+                Largeur {mmTexte(refs.metre.largeurMm)} · avancée {mmTexte(refs.metre.avanceeMm)}
+              </li>
+              {refs.metre.hauteurMm ? <li>Hauteur {mmTexte(refs.metre.hauteurMm)}</li> : null}
+              {refs.metre.pose ? <li>Pose {POSE_TXT[refs.metre.pose] ?? refs.metre.pose}</li> : null}
+              {refs.metre.remarques ? <li className="whitespace-pre-line">Remarques : {refs.metre.remarques}</li> : null}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+      {refs.prepare ? (
+        <div className="rounded-lg bg-white p-2.5 text-xs">
+          <p className="mb-1 flex items-center gap-1.5 font-semibold">
+            <ClipboardList className="size-3.5 text-primary" /> Plan préparé par {refs.prepare.par}
+            {dateFr(refs.prepare.le) ? ` le ${dateFr(refs.prepare.le)}` : ""}
+          </p>
+          <p className="mb-1 text-muted-foreground">
+            Le configurateur ci-dessous est pré-rempli avec ce plan : vérifiez chaque point et corrigez si besoin.
+          </p>
+          <ul className="space-y-0.5 text-muted-foreground">
+            {refs.prepare.resume.map((l) => (
+              <li key={l}>· {l}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {refs.photos.length ? (
+        <div className="text-xs">
+          <p className="mb-1.5 flex items-center gap-1.5 font-semibold">
+            <Images className="size-3.5 text-primary" /> Photos de votre chantier (visite technique)
+          </p>
+          <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
+            {refs.photos.map((d) => (
+              <a
+                key={d.id}
+                href={`/espace/${jeton}/document/${d.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block aspect-square overflow-hidden rounded-md border border-border bg-slate-100"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- lien signé (redirection) */}
+                <img src={`/espace/${jeton}/document/${d.id}`} alt={d.nom} loading="lazy" className="size-full object-cover" />
+              </a>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </section>
   );
 }

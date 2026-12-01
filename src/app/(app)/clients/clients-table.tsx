@@ -406,7 +406,8 @@ function StatutSelect({
       const r = await updateLeadStage(leadId, newId);
       if (r?.error) toast.error("Changement impossible", { description: r.error });
       else {
-        toast.success("Étape mise à jour");
+        if (r.avertissement) toast.warning("Étape mise à jour", { description: r.avertissement, duration: 10000 });
+        else toast.success("Étape mise à jour");
         onDone();
       }
     });

@@ -139,10 +139,10 @@ recherche ⌘K et de la Liste (bouton « afficher »).
 - **Espace client** (`/espace/<jeton>`, PUBLIC, hors du groupe `(app)`) : lien magique
   par fiche client (`acces_client` : jeton 256 bits, un actif par fiche, 18 mois,
   révocable ; `lib/espace-client.ts › resoudreJeton` vérifie TOUT accès). Montre :
-  validation demandée (formulaire schéma), **feuille de route** en 7 étapes déduites des
-  données (`lib/feuille-de-route.ts` : Devis accepté → Validation du schéma technique →
-  Acompte accepté → Délai de livraison → Date de livraison → Installation réalisée →
-  Dossier finalisé = posée + soldé), dates,
+  validation demandée (formulaire schéma), **feuille de route** en 8 étapes déduites des
+  données, dans l'ordre RÉEL (`lib/feuille-de-route.ts` : Devis accepté → Acompte reçu →
+  Visite de métré → Validation du schéma technique → Délai de livraison → Date de livraison →
+  Installation réalisée → Dossier finalisé = posée + soldé), dates,
   poseur, devis signé/envoyés (`devisVisibleClient`), règlement (base `montant_ttc`,
   paiements, factures non brouillon `factureVisibleClient`), documents `partage` =
   client | a_valider (jamais `interne`), galerie « Photos de la visite technique »
@@ -173,7 +173,10 @@ recherche ⌘K et de la Liste (bouton « afficher »).
   RECONFIGURE sa pergola dans son espace (`configurateur.tsx`, look du configurateur de
   pergolab.fr : vue 3D, modèle, pose + côté maison, dimensions mm, coloris RAL / lames / LED,
   UNE fermeture par côté, équipements à l'unité, catalogue `options_configurateur`, AUCUN
-  prix) — ouvert d'office tant que le schéma n'est pas validé, pré-rempli depuis devis signé
+  prix) — ouvert APRÈS la visite de métré (`configurationOuverte` / `metreRealise`,
+  `lib/chantier-validation.ts` : métré saisi, pilule « Métré » ou étape ≥ Métré réalisé) ou
+  plus tôt via « Ouvrir la validation maintenant » (validation `demandee`) ; routes
+  validation / photo refusées sinon ; avant : bandeau « Prochaine étape : visite de métré » ; pré-rempli depuis devis signé
   + métré (`lib/schema-production.ts › configDepuisDevis`, `donneesConfigurateur`) ;
   précisions (ouverture des lames, sol, hauteur dispo, photos via POST `/espace/[jeton]/photo`
   → document interne « Photo client — », clé service_role requise) + case d'accord →
@@ -181,7 +184,36 @@ recherche ⌘K et de la Liste (bouton « afficher »).
   { config, reference, ecarts, resume }, `details`, IP + user-agent, journal + notification
   `validation_client` (nb d'écarts). Fiche : résumé, écarts en orange, « Rouvrir la
   configuration » (archive en `annulee`, le client repart de SA dernière config).
-  Aucune avance d'étape automatique.
+  **Plan préparé par l'équipe** : « Préparer le plan technique » (fiche, `preparerSchema`,
+  configurateur en mode `adv.mode = "preparer"`) enregistre config + précisions sur la demande
+  `demandee` (créée au besoin → ouvre au client ; colonnes `prepare_at` / `prepare_par`, 0048) ;
+  le client repart de ce plan. Au-dessus de son configurateur, encadré « Vos références »
+  (`ReferencesClient`, `donneesConfigurateur().references`) : devis signé (config du devis seul),
+  relevé du métré (cotes + remarques, rappelé aussi à l'étape Dimensions), plan préparé, photos
+  `visite_technique`. Dessin : `SchemaSVG` sur la fiche, plan coté vue de dessus dans le PDF.
+  **Validation client** : si l'équipe a préparé le plan, le client voit d'abord un RÉCAPITULATIF
+  pré-validé (tout coché, `revue`) → « Je valide ce chantier » ou « Je souhaite modifier un
+  élément » (ouvre le configurateur). **Après validation** (`lib/schema-a-signer.ts › apresValidationClient`, dans `after()`) : schéma CONFORME
+  au devis → PDF à signer généré d'office (statut `approuvee`, `approuvee_par` null ; clé service_role requise)
+  + email au responsable de la fiche avec le PDF joint et la marche à suivre (Drive partagé « Schémas signés »,
+  `DRIVE_SCHEMAS_SIGNES_URL`, « Demandez une signature électronique ») ; ÉCARTS → email « À vérifier », pas de PDF
+  (l'ADV vérifie / corrige puis « Vérifié : générer le PDF »). `construirePdfSchema` = PDF commun aux deux chemins.
+  Toute validation passe par une **double confirmation**
+  (fenêtre : dessin + récap + différences avec le devis en orange + case « Oui, j'ai vérifié… »
+  → « Oui, je valide mon chantier »). La signature électronique est la dernière étape.
+  Mise en page large (`max-w-6xl`) ; configurateur 2 colonnes par container query (`@4xl`),
+  donc 1 colonne dans la fiche CRM.
+  Aucune avance d'étape automatique. **2ᵉ signature (schéma)** — statuts `validations_chantier` :
+  `demandee` → `validee` (= envoyé par le client, **À VÉRIFIER**) → l'ADV peut **corriger**
+  (`corrigerSchema`, configurateur réutilisé en mode `adv`) → « Vérifié : générer le PDF à signer »
+  (`approuverSchema` → `lib/schema-pdf.ts`, pdf-lib, document interne `categorie=schema_a_signer`,
+  statut `approuvee`) → l'ADV l'envoie À LA MAIN en **signature électronique Google Workspace**
+  (Drive › Demander une signature ; nécessite une licence Business Standard, pas d'API) →
+  « Joindre le schéma signé » (`joindreSchemaSigne` → document `schema_signe` partagé client,
+  statut `signee`, notification). `revenirVerification` annule une signature en cours. Colonnes
+  `corrige_*`, `approuvee_*`, `pdf_document_id`, `signee_*` (migration 0047). Entre « Commande
+  fournisseur » et la pose sans schéma SIGNÉ : avertissement (toast + bandeau rouge,
+  `commandeSansSchema`), jamais bloquant. Alternative automatisable étudiée : Docage (API).
 - Téléphones : affichés via `formatTelephone` (« 06 58 24 33 61 »), liens via `telHref` (+33…).
 - **Planning** (`/emploi-du-temps`) : files personnelles (RDV, relances, rappels,
   devis, sommeil, chantiers) + tâches + agenda Google.
@@ -259,6 +291,12 @@ sociale) + `siret` + `tva_intracom` → Pennylane `company_customer` (type mémo
   `/devis`, avec confirmation ; refusée si signé (CRM ou Pennylane) ; montant du lead
   recalculé (devis signé sinon plus récent restant) ; journal `devis_supprime`. Pennylane
   n'a PAS d'API de suppression de devis : le brouillon y reste (signalé à l'ADV).
+- **Niventy OS → Meta** (`lib/niventy-os.ts › signalerSignatureOs`) : à chaque passage en
+  « gagnée » (Kanban, `changerEtape`, « Tout modifier »), POST `NIVENTY_OS_STATUT_URL`
+  (`…/api/leads/statut/<clientId>` de l'OS, Bearer `NIVENTY_OS_STATUT_TOKEN`) avec email + téléphone,
+  dans `after()` ; l'OS passe le lead en « gagné » et son scénario « Remonter le lead à Meta »
+  l'envoie à la Conversions API. Variables absentes → rien n'est envoyé. 404 (lead inconnu de l'OS,
+  ex. saisi à la main) = normal.
 - **Gmail / Agenda** (`email-actions.ts`, `google-calendar.ts`) : OAuth par ADV via
   `GOOGLE_SENDERS` ; le token agit sur SA boîte, `Reply-To` = ADV connecté.
 

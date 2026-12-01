@@ -318,6 +318,7 @@ export function ClientsBoard({
       setRows(previous);
       toast.error("Déplacement impossible", { description: res.error });
     } else {
+      if (res.avertissement) toast.warning(row.nom, { description: res.avertissement, duration: 10000 });
       router.refresh();
     }
   }

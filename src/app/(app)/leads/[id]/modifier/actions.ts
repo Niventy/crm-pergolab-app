@@ -11,6 +11,7 @@ import { autoAccepterDevisSiUnique } from "@/lib/devis-accepte";
 import { statutPourStage } from "@/lib/pipeline";
 import { etapeEffective } from "@/lib/pipeline-server";
 import { syncRdvAgenda } from "@/lib/rdv-agenda";
+import { signalerSignatureOs } from "@/lib/niventy-os";
 
 export type LeadEditInput = {
   nom: string;
@@ -166,7 +167,10 @@ export async function updateLead(leadId: string, data: LeadEditInput) {
     .where(eq(leads.id, leadId));
 
   // Signature : le devis unique devient le devis accepté (base de facturation).
-  if (statut === "gagnee") await autoAccepterDevisSiUnique(leadId);
+  if (statut === "gagnee") {
+    await autoAccepterDevisSiUnique(leadId);
+    signalerSignatureOs(leadId);
+  }
 
   // --- Synchronisation Google Agenda (RDV) — helper partagé avec la fiche ---
   await syncRdvAgenda(leadId);

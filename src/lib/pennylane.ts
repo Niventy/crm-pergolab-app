@@ -64,18 +64,19 @@ function withClause(lines: DevisLine[]): DevisLine[] {
   return [...pergola, ...reste, ...remise, CLAUSE_LINE];
 }
 
-// Échéancier de règlement (acompte / livraison / solde), surchargeable via
-// PENNYLANE_ECHEANCIER = "40,40,20". Doit totaliser 100 (sinon on retombe sur
-// 40/40/20 pour ne jamais annoncer un échéancier faux au client).
-export function echeancierPct(): [number, number, number] {
-  const raw = (process.env.PENNYLANE_ECHEANCIER ?? "40,40,20")
+// Échéancier de règlement (acompte à la commande / solde à la réception),
+// surchargeable via PENNYLANE_ECHEANCIER = "40,60". Doit totaliser 100 (sinon on
+// retombe sur 40/60 pour ne jamais annoncer un échéancier faux au client). Plus
+// de paiement à la livraison : une ancienne valeur à 3 paliers est ignorée.
+export function echeancierPct(): [number, number] {
+  const raw = (process.env.PENNYLANE_ECHEANCIER ?? "40,60")
     .split(",")
     .map((s) => Number(s.trim()));
-  if (raw.length !== 3 || raw.some((n) => !Number.isFinite(n) || n < 0))
-    return [40, 40, 20];
-  const [a, l, s] = raw;
-  if (Math.round(a + l + s) !== 100) return [40, 40, 20];
-  return [a, l, s];
+  if (raw.length !== 2 || raw.some((n) => !Number.isFinite(n) || n < 0))
+    return [40, 60];
+  const [a, s] = raw;
+  if (Math.round(a + s) !== 100) return [40, 60];
+  return [a, s];
 }
 
 const eurFr = (n: number) =>
@@ -86,10 +87,9 @@ const eurFr = (n: number) =>
 // Bloc « Modalités et conditions de règlement » (champ special_mention du devis),
 // avec les montants calculés depuis le total TTC.
 function modalitesReglement(ttc: number): string {
-  const [pa, pl, ps] = echeancierPct();
+  const [pa, ps] = echeancierPct();
   const a = (ttc * pa) / 100;
-  const l = (ttc * pl) / 100;
-  const s = (ttc * ps) / 100;
+  const s = ttc - a;
   return `MODALITÉS ET CONDITIONS DE RÈGLEMENT
 
 Acompte : ${pa} % à la commande, soit ${eurFr(a)}.
@@ -97,9 +97,7 @@ Le règlement du montant total du présent devis (TTC ${eurFr(ttc)}) s'effectuer
 
 1. Acompte à la commande : ${pa} % du montant total (${eurFr(a)}). Ce premier versement est exigible à la signature du devis et vaut validation définitive de la commande. La production ne pourra débuter qu'après encaissement de cet acompte.
 
-2. Paiement à la livraison : ${pl} % du montant total (${eurFr(l)}). Ce second versement est exigible le jour de la livraison des matériaux sur site, avant le démarrage des travaux d'installation.
-
-3. Solde à la réception : ${ps} % du montant total (${eurFr(s)}). Le solde est exigible immédiatement après la réception des travaux, sous réserve qu'elle soit prononcée sans réserve de la part du client.
+2. Solde à la réception : ${ps} % du montant total (${eurFr(s)}). Le solde est exigible immédiatement après la réception des travaux, sous réserve qu'elle soit prononcée sans réserve de la part du client.
 
 Ce devis est valable 30 jours. Toute commande est soumise à l'acceptation préalable de nos conditions générales de vente.`;
 }

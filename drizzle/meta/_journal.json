@@ -330,6 +330,20 @@
       "when": 1795174543073,
       "tag": "0046_ko_projet_a_venir",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1795795709772,
+      "tag": "0047_worried_mauler",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1795796560183,
+      "tag": "0048_short_the_hand",
+      "breakpoints": true
     }
   ]
 }

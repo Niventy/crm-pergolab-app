@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { and, count, eq, isNull, like } from "drizzle-orm";
 import { db } from "@/db";
 import { documents } from "@/db/schema";
-import { validationCourante } from "@/lib/chantier-validation-server";
+import { etatValidation } from "@/lib/chantier-validation-server";
 import { resoudreJeton } from "@/lib/espace-client";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
@@ -27,8 +27,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ jeton: 
   const sb = supabaseAdmin();
   if (!sb) return erreur("L'envoi de photos n'est pas encore disponible.", 503);
 
-  if ((await validationCourante(leadId))?.statut === "validee")
-    return erreur("Votre schéma est déjà validé.", 409);
+  const etat = await etatValidation(leadId);
+  if (!etat?.ouverte) return erreur("La validation s'ouvrira après la visite de métré.", 409);
 
   const [{ n }] = await db
     .select({ n: count() })

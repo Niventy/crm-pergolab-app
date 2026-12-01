@@ -512,6 +512,23 @@ export const validationsChantier = pgTable("validations_chantier", {
   reponduAt: timestamp("repondu_at", { withTimezone: true }),
   ip: text("ip"),
   userAgent: text("user_agent"),
+  // Statut : demandee → validee (= envoyé par le client, À VÉRIFIER) → approuvee
+  // (vérifié par l'ADV, PDF généré, signature électronique envoyée) → signee.
+  // Correction éventuelle par l'ADV avant approbation.
+  // Plan technique PRÉPARÉ par l'équipe (avant le client, statut « demandee ») :
+  // le client le retrouve pré-rempli dans son espace.
+  prepareAt: timestamp("prepare_at", { withTimezone: true }),
+  preparePar: uuid("prepare_par").references(() => profiles.id, { onDelete: "set null" }),
+  corrigeAt: timestamp("corrige_at", { withTimezone: true }),
+  corrigePar: uuid("corrige_par").references(() => profiles.id, { onDelete: "set null" }),
+  approuveeAt: timestamp("approuvee_at", { withTimezone: true }),
+  approuveePar: uuid("approuvee_par").references(() => profiles.id, { onDelete: "set null" }),
+  // PDF à signer (document interne de la fiche).
+  pdfDocumentId: uuid("pdf_document_id").references(() => documents.id, { onDelete: "set null" }),
+  signeeAt: timestamp("signee_at", { withTimezone: true }),
+  signeePar: uuid("signee_par").references(() => profiles.id, { onDelete: "set null" }), // ADV qui a joint le PDF signé
+  // PDF signé électroniquement par le client (partagé dans son espace).
+  signeeDocumentId: uuid("signee_document_id").references(() => documents.id, { onDelete: "set null" }),
 });
 
 // ---------------------------------------------------------------------------

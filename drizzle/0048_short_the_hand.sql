@@ -1,0 +1,3 @@
+ALTER TABLE "validations_chantier" ADD COLUMN "prepare_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "validations_chantier" ADD COLUMN "prepare_par" uuid;--> statement-breakpoint
+ALTER TABLE "validations_chantier" ADD CONSTRAINT "validations_chantier_prepare_par_profiles_id_fk" FOREIGN KEY ("prepare_par") REFERENCES "public"."profiles"("id") ON DELETE set null ON UPDATE no action;

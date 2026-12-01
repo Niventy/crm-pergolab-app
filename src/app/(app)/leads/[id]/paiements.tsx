@@ -31,8 +31,8 @@ export function Paiements({
   paiements: PaiementItem[];
   /** TTC de la commande (devis accepté ou saisi) ; null = inconnu. */
   ttc: number | null;
-  /** Échéancier du devis (% : acompte / livraison / solde). */
-  echeancier: [number, number, number];
+  /** Échéancier du devis (% : acompte / solde à la réception). */
+  echeancier: [number, number];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -47,7 +47,7 @@ export function Paiements({
   const reste = ttc == null ? null : Math.max(0, ttc - encaisse);
 
   // Échéancier attendu (cumulé) vs reçu : pré-remplit le prochain palier.
-  const paliers = ["Acompte", "Livraison", "Solde"].map((label, i) => {
+  const paliers = ["Acompte", "Solde"].map((label, i) => {
     const pct = echeancier[i] ?? 0;
     const montantPalier = ttc == null ? null : (ttc * pct) / 100;
     const cumulAttendu =
@@ -103,7 +103,7 @@ export function Paiements({
     <div className="space-y-3">
       {/* Échéancier : attendu vs reçu */}
       {ttc != null ? (
-        <ol className="grid grid-cols-3 gap-2">
+        <ol className="grid grid-cols-2 gap-2">
           {paliers.map((p) => (
             <li
               key={p.label}

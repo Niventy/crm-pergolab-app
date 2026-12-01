@@ -1,5 +1,6 @@
 // Métré structuré + points de la validation de chantier par le client.
 // Module PUR (importable côté client et serveur) : aucune dépendance à la DB.
+import { STAGE } from "@/lib/pipeline";
 import {
   couleurLamesDe,
   couleurStructure,
@@ -32,7 +33,16 @@ export type PointValidation = {
 export type ReponsePoint = { ok: boolean; commentaire: string | null };
 export type Reponses = Record<string, ReponsePoint>;
 
-export type StatutValidation = "demandee" | "validee" | "a_corriger" | "annulee";
+// demandee → validee (envoyé par le client = À VÉRIFIER) → approuvee (vérifié par
+// l'ADV, PDF envoyé en signature) → signee. « annulee » = archivée (rouverte).
+export type StatutValidation = "demandee" | "validee" | "a_corriger" | "approuvee" | "signee" | "annulee";
+
+export const LIBELLE_STATUT_VALIDATION: Record<string, string> = {
+  demandee: "En attente du client",
+  validee: "À vérifier",
+  approuvee: "En signature",
+  signee: "Signé",
+};
 
 export const mm = (v: number | null | undefined) =>
   v == null ? "—" : `${Math.round(v).toLocaleString("fr-FR")} mm`;
@@ -200,3 +210,62 @@ export function adresseChantier(l: {
     null
   );
 }
+
+// ---------------------------------------------------------------------------
+// Déroulé du chantier : Devis signé → Acompte → Visite de métré → Validation
+// (et signature) du schéma par le client → Commande fournisseur → …
+// ---------------------------------------------------------------------------
+
+// Rang des étapes chantier (cycle 3), pour « a atteint X ».
+export const ORDRE_CHANTIER: string[] = [
+  STAGE.A_METRER,
+  STAGE.METRE_REALISE,
+  STAGE.COMMANDE_FOURNISSEUR,
+  STAGE.EN_LIVRAISON,
+  STAGE.POSE_PLANIFIEE,
+  STAGE.POSEE,
+  STAGE.SAV,
+];
+
+export function etapeAtteinte(stageCode: string | null | undefined, cible: string): boolean {
+  const rang = stageCode ? ORDRE_CHANTIER.indexOf(stageCode) : -1;
+  return rang >= 0 && rang >= ORDRE_CHANTIER.indexOf(cible);
+}
+
+// Métré réalisé : métré structuré saisi, pilule « Métré » datée, ou étape ≥ Métré réalisé.
+export function metreRealise(f: { stageCode: string | null | undefined; metre: unknown; dateMetre: string | null }) {
+  return metreComplet(lireMetre(f.metre)) || !!f.dateMetre || etapeAtteinte(f.stageCode, STAGE.METRE_REALISE);
+}
+
+// Le configurateur de l'espace client n'est ouvert qu'APRÈS le métré (sinon le
+// client validerait les cotes du devis avant le passage du métreur), ou plus tôt
+// si l'ADV l'a demandé explicitement (validation « demandee »). Jamais une fois validé.
+export function configurationOuverte(f: {
+  annulee: boolean;
+  statutValidation: string | null | undefined;
+  metreFait: boolean;
+}) {
+  if (f.annulee) return false;
+  // Envoyé, en vérification, en signature ou signé : plus modifiable par le client.
+  if (f.statutValidation && f.statutValidation !== "demandee") return false;
+  return f.statutValidation === "demandee" || f.metreFait;
+}
+
+// Commande fournisseur (ou au-delà) sans schéma SIGNÉ par le client : risque de
+// contestation à la pose. Signalé à l'équipe, jamais bloquant.
+export const AVERTISSEMENT_SANS_SCHEMA =
+  "Attention : le client n'a pas encore signé son schéma de production (commande sans accord signé).";
+export function commandeSansSchema(stageCode: string | null | undefined, statutValidation: string | null | undefined) {
+  // Entre la commande et la pose (après la pose, il est trop tard : pas de bruit sur les anciens chantiers).
+  return (
+    etapeAtteinte(stageCode, STAGE.COMMANDE_FOURNISSEUR) && !etapeAtteinte(stageCode, STAGE.POSEE) && statutValidation !== "signee"
+  );
+}
+
+// Ce que le client doit avoir sous les yeux en refaisant son plan technique.
+export type ReferencesSchema = {
+  devis: { numero: string | null; signeLe: string | null; resume: string[] } | null;
+  metre: Metre | null; // relevé de la visite de métré
+  prepare: { par: string; le: string; resume: string[] } | null; // plan préparé par l'équipe
+};
+

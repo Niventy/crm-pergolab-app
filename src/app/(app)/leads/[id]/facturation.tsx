@@ -101,9 +101,10 @@ export function Facturation({
     ouvrirDans(() => facturePdfUrl(externalId), () => setBusy(null));
   }
 
-  const presets = etat.echeancier.map((p, i) => ({
+  // Le dernier palier (solde à la réception) a son propre bouton « Facture de solde ».
+  const presets = etat.echeancier.slice(0, -1).map((p, i) => ({
     pct: p,
-    label: ["Acompte", "Livraison", "Solde"][i] ?? `Palier ${i + 1}`,
+    label: i === 0 ? "Acompte" : `Palier ${i + 1}`,
   }));
 
   return (

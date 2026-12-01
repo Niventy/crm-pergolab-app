@@ -1,10 +1,11 @@
-import { NextResponse } from "next/server";
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { NextResponse, after } from "next/server";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { documents, echanges, leads, validationsChantier } from "@/db/schema";
 import { resoudreJeton } from "@/lib/espace-client";
 import { notifier } from "@/lib/notifications";
-import { donneesConfigurateur, validationCourante } from "@/lib/chantier-validation-server";
+import { apresValidationClient } from "@/lib/schema-a-signer";
+import { donneesConfigurateur, etatValidation } from "@/lib/chantier-validation-server";
 import {
   ecartsConfig,
   lireConfig,
@@ -35,8 +36,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ jeton: 
     return erreur("Requête invalide.");
   }
 
-  const courante = await validationCourante(leadId);
-  if (courante?.statut === "validee") return erreur("Votre schéma est déjà validé : rechargez la page.", 409);
+  const etat = await etatValidation(leadId);
+  if (!etat) return erreur("Projet introuvable.", 404);
+  const courante = etat.courante;
+  if (courante && courante.statut !== "demandee")
+    return erreur("Votre schéma a déjà été envoyé : rechargez la page.", 409);
+  // Ouvert seulement après le métré (ou sur demande de l'équipe).
+  if (!etat.ouverte) return erreur("La validation s'ouvrira après la visite de métré.", 409);
   const donnees = await donneesConfigurateur(leadId);
   if (!donnees) return erreur("Projet introuvable.", 404);
 
@@ -73,9 +79,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ jeton: 
     const maj = await db
       .update(validationsChantier)
       .set(reponse)
-      .where(and(eq(validationsChantier.id, courante.id), ne(validationsChantier.statut, "validee")))
+      .where(and(eq(validationsChantier.id, courante.id), eq(validationsChantier.statut, "demandee")))
       .returning({ id: validationsChantier.id });
-    if (!maj.length) return erreur("Votre schéma est déjà validé : rechargez la page.", 409);
+    if (!maj.length) return erreur("Votre schéma a déjà été envoyé : rechargez la page.", 409);
   } else {
     await db.insert(validationsChantier).values({ leadId, points: [], ...reponse });
   }
@@ -85,7 +91,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ jeton: 
     userId: null,
     type: "espace_client",
     contenu: [
-      "Le client a configuré et validé son schéma de production",
+      "Le client a validé son chantier (double confirmation) — schéma à vérifier puis à envoyer en signature électronique",
       ...schema.resume,
       ...resumeDetails(details),
       schema.ecarts.length ? `⚠ ÉCARTS avec le devis / métré : ${schema.ecarts.join(" · ")}` : "Conforme au devis signé",
@@ -102,9 +108,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ jeton: 
       type: "validation_client",
       leadId,
       message: schema.ecarts.length
-        ? `${lead.nom} a validé son schéma — ${schema.ecarts.length} écart${schema.ecarts.length > 1 ? "s" : ""} avec le devis`
-        : `${lead.nom} a validé son schéma de production (conforme au devis)`,
+        ? `${lead.nom} a validé son chantier — ${schema.ecarts.length} écart${schema.ecarts.length > 1 ? "s" : ""} avec le devis : à vérifier`
+        : `${lead.nom} a validé son chantier (conforme au devis) : PDF à signer envoyé par email`,
     });
+
+  // Conforme au devis → PDF à signer généré + email à l'ADV (pièce jointe) ;
+  // écarts → email « à vérifier ». Après la réponse : le client n'attend pas.
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  const proto = req.headers.get("x-forwarded-proto") ?? (host?.startsWith("localhost") ? "http" : "https");
+  const base = host ? `${proto}://${host}` : new URL(req.url).origin;
+  after(() => apresValidationClient(leadId, base));
 
   return NextResponse.json({ ok: true });
 }

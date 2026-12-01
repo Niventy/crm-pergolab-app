@@ -10,6 +10,7 @@ import { notifier } from "@/lib/notifications";
 import { accepterDevis, autoAccepterDevisSiUnique } from "@/lib/devis-accepte";
 import { commentaireRequisPour, raisonAutoPour, statutPourStage, STAGE, type StageCode } from "@/lib/pipeline";
 import { etapeEffective, libelleDeplacement, stageParCode } from "@/lib/pipeline-server";
+import { avertissementSchema } from "@/lib/chantier-validation-server";
 
 type RaisonPerte =
   | "prix"
@@ -34,6 +35,7 @@ import {
   assurerContactPennylane,
   type DevisLine,
 } from "@/lib/pennylane";
+import { signalerSignatureOs } from "@/lib/niventy-os";
 
 // Journalise une activité (pilule d'action rapide) + met à jour le champ lié.
 export async function logActivite(
@@ -123,6 +125,7 @@ export async function logActivite(
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/kanban");
   revalidatePath("/clients", "layout");
+  return { ok: true as const, avertissement: type === "commande" ? await avertissementSchema(leadId) : null };
 }
 
 // Poste un message dans la conversation, avec les profils @mentionnés.
@@ -227,13 +230,20 @@ export async function changerEtape(
   });
 
   // Signature : le devis unique devient le devis accepté (base de facturation).
-  if (statut === "gagnee") await autoAccepterDevisSiUnique(leadId);
+  if (statut === "gagnee") {
+    await autoAccepterDevisSiUnique(leadId);
+    signalerSignatureOs(leadId);
+  }
 
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/kanban");
   revalidatePath("/liste");
   revalidatePath("/clients", "layout");
-  return { ok: true as const, error: null };
+  return {
+    ok: true as const,
+    error: null,
+    avertissement: stage.cycle === 3 ? await avertissementSchema(leadId) : null,
+  };
 }
 
 // Marque le devis SIGNÉ par le client (un seul par lead). Fixe le montant du

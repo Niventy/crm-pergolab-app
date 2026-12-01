@@ -51,8 +51,11 @@ import { lireSchemaEnregistre, type DetailsClient } from "@/lib/schema-productio
 import { emailDisponible, stockageClientDisponible } from "@/lib/espace-client-config";
 import { MetreForm } from "./metre-form";
 import { ValidationChantier } from "./validation-chantier";
-import { validationCourante } from "@/lib/chantier-validation-server";
+import { getOptionsConfigurateur } from "@/app/(app)/reglages/actions";
+import { donneesConfigurateur, etatValidation } from "@/lib/chantier-validation-server";
 import {
+  AVERTISSEMENT_SANS_SCHEMA,
+  commandeSansSchema,
   ecartsMetre,
   lireMetre,
   metreComplet,
@@ -172,7 +175,7 @@ export default async function LeadPage({
       ? [sql`regexp_replace(regexp_replace(coalesce(${leadsTable.telephone}, ''), '\\D', '', 'g'), '^33', '0') = ${telDigits}`]
       : []),
   ];
-  const [facturation, autresFiches, accesEspace, validation] = await Promise.all([
+  const [facturation, autresFiches, accesEspace, etatSchema] = await Promise.all([
     isClient ? etatFacturation(lead.id) : Promise.resolve(null),
     identites.length
       ? db.query.leads.findMany({
@@ -183,8 +186,20 @@ export default async function LeadPage({
         })
       : Promise.resolve([]),
     isClient ? lienActif(lead.id) : Promise.resolve(null),
-    isClient ? validationCourante(lead.id) : Promise.resolve(null),
+    isClient ? etatValidation(lead.id) : Promise.resolve(null),
   ]);
+  const validation = etatSchema?.courante ?? null;
+  // Options du configurateur, seulement si l'ADV peut corriger (schéma « à vérifier »).
+  // Données du configurateur pour l'équipe : préparer le plan (avant le client) ou
+  // corriger un schéma « à vérifier ».
+  const editionSchema =
+    isClient && (!validation || validation.statut === "demandee" || validation.statut === "validee")
+      ? await donneesConfigurateur(lead.id)
+      : null;
+  // Libellés des options pour le dessin du schéma (fermetures par côté).
+  const libellesOptions: Record<string, string> = validation?.schema
+    ? Object.fromEntries((await getOptionsConfigurateur(true)).map((o) => [o.id, o.label]))
+    : {};
   // Métré structuré + pergola du devis de référence (signé, sinon le plus récent retenu).
   const metre = lireMetre(lead.metre);
   const pergolaRef = pergolaDuDevis(
@@ -709,6 +724,12 @@ export default async function LeadPage({
                   <div className="mt-3">
                     <ValidationChantier
                       leadId={lead.id}
+                      ouverte={!!etatSchema?.ouverte}
+                      sansSchema={
+                        etatSchema && commandeSansSchema(etatSchema.stageCode, validation?.statut)
+                          ? AVERTISSEMENT_SANS_SCHEMA
+                          : null
+                      }
                       validation={
                         validation
                           ? {
@@ -717,9 +738,29 @@ export default async function LeadPage({
                               ip: validation.ip,
                               schema: lireSchemaEnregistre(validation.schema),
                               details: (validation.details as DetailsClient | null) ?? null,
+                              corrigeAt: validation.corrigeAt?.toISOString() ?? null,
+                              approuveeAt: validation.approuveeAt?.toISOString() ?? null,
+                              signeeAt: validation.signeeAt?.toISOString() ?? null,
+                              pdfDocumentId: validation.pdfDocumentId,
+                              signeeDocumentId: validation.signeeDocumentId,
+                              prepareAt: validation.prepareAt?.toISOString() ?? null,
+                              prepareParNom: validation.prepareAt
+                                ? (profiles.find((m) => m.id === validation.preparePar)?.nom ?? null)
+                                : null,
                             }
                           : null
                       }
+                      edition={
+                        editionSchema
+                          ? {
+                              options: editionSchema.options.map((o) => ({ id: o.id, label: o.label, type: o.type })),
+                              initiale: editionSchema.initiale,
+                              detailsInitiaux: editionSchema.detailsInitiaux,
+                            }
+                          : null
+                      }
+                      clientEmail={lead.email}
+                      libellesOptions={libellesOptions}
                     />
                   </div>
                 </Bloc>
@@ -739,7 +780,7 @@ export default async function LeadPage({
                       leadId={lead.id}
                       paiements={paiementsItems}
                       ttc={ttc}
-                      echeancier={facturation?.echeancier ?? [40, 40, 20]}
+                      echeancier={facturation?.echeancier ?? [40, 60]}
                     />
                   </Bloc>
                   <Bloc titre="Dossier administratif">

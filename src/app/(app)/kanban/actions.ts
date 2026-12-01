@@ -9,6 +9,8 @@ import { autoAccepterDevisSiUnique } from "@/lib/devis-accepte";
 import { statutPourStage } from "@/lib/pipeline";
 import { etapeEffective, libelleDeplacement } from "@/lib/pipeline-server";
 import { changerEtape } from "@/app/(app)/leads/[id]/actions";
+import { avertissementSchema } from "@/lib/chantier-validation-server";
+import { signalerSignatureOs } from "@/lib/niventy-os";
 
 // Déplace un lead vers une autre étape. Met à jour le statut gagnée/perdue
 // selon les drapeaux de l'étape cible, et journalise le déplacement dans
@@ -61,13 +63,16 @@ export async function updateLeadStage(leadId: string, stageId: string) {
   }
 
   // Signature : le devis unique devient le devis accepté (base de facturation).
-  if (statut === "gagnee") await autoAccepterDevisSiUnique(leadId);
+  if (statut === "gagnee") {
+    await autoAccepterDevisSiUnique(leadId);
+    signalerSignatureOs(leadId);
+  }
 
   revalidatePath("/kanban");
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/liste");
   revalidatePath("/clients", "layout"); // revalide Kanban clients / Tableau
-  return { error: null };
+  return { error: null, avertissement: stage.cycle === 3 ? await avertissementSchema(leadId) : null };
 }
 
 // Dépôt sur une étape PERDUE depuis le Kanban : la raison de perte est requise
