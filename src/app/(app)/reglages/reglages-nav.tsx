@@ -12,6 +12,7 @@ const SOUS_ONGLETS = [
   { href: "/reglages/produits", label: "Produits & forfaits" },
   { href: "/reglages/poseurs", label: "Poseurs" },
   { href: "/reglages/espace-client", label: "Espace client" },
+  { href: "/reglages/google", label: "Boîtes Google" },
 ];
 
 export function ReglagesNav() {

@@ -52,8 +52,8 @@ export async function envoyerLienAcces(opts: {
 
   // Expéditeur : l'ADV connecté (fiche) ; sinon le responsable, sinon le 1ᵉʳ compte.
   const account = opts.depuisFiche
-    ? resolveSender(opts.depuisFiche.userEmail)
-    : (responsable?.email ? resolveSender(responsable.email) : null) ?? resolveSender(null);
+    ? await resolveSender(opts.depuisFiche.userEmail)
+    : (responsable?.email ? await resolveSender(responsable.email) : null) ?? (await resolveSender(null));
   if (!account) return { ok: false, error: "Aucun expéditeur Gmail configuré pour ton compte." };
 
   let acces = await lienActif(lead.id);

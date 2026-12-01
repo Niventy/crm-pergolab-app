@@ -15,7 +15,8 @@ import { getOptionsConfigurateur } from "@/app/(app)/reglages/actions";
 import { modeleDe } from "@/app/(app)/leads/[id]/devis/[devisId]/sur-mesure";
 import { getInfosEntreprise } from "@/lib/parametres";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { resolveSender } from "@/lib/email-sender";
+import { adresseDe, resolveSender } from "@/lib/email-sender";
+import { jetonAcces } from "@/lib/google-oauth";
 import { encodeHeader, escapeHtml } from "@/lib/gmail";
 import { formatDate, formatHorodatage, ymdParis } from "@/lib/format";
 import { OAuth2Client } from "google-auth-library";
@@ -151,6 +152,59 @@ async function envoyerAvecPdf(opts: {
   return res.ok;
 }
 
+// Dossier du Drive partagé « Schémas signés » (id tiré de DRIVE_SCHEMAS_SIGNES_URL).
+export function dossierSchemasDrive(): string | null {
+  const u = process.env.DRIVE_SCHEMAS_SIGNES_URL?.trim() ?? "";
+  return u.match(/folders\/([\w-]{10,})/)?.[1] ?? (/^[\w-]{10,}$/.test(u) ? u : null);
+}
+
+// Dépose le PDF dans le Drive partagé « Schémas signés » avec la boîte Google
+// de l'ADV (droit Drive requis : Réglages → Boîtes Google). Lien du fichier, ou
+// null (pas de dossier, pas de droit Drive, erreur) — jamais bloquant.
+export async function deposerSchemaDrive(refreshToken: string, bytes: Uint8Array, nom: string): Promise<string | null> {
+  const dossier = dossierSchemasDrive();
+  if (!dossier) return null;
+  const token = await jetonAcces(refreshToken);
+  if (!token) return null;
+  try {
+    const b = `=_pl_${Date.now().toString(36)}`;
+    const corps = Buffer.concat([
+      Buffer.from(
+        [
+          `--${b}`,
+          "Content-Type: application/json; charset=UTF-8",
+          "",
+          JSON.stringify({ name: nom, parents: [dossier], mimeType: "application/pdf" }),
+          `--${b}`,
+          "Content-Type: application/pdf",
+          "",
+          "",
+        ].join("\r\n"),
+        "utf-8",
+      ),
+      Buffer.from(bytes),
+      Buffer.from(`\r\n--${b}--\r\n`, "utf-8"),
+    ]);
+    const res = await fetch(
+      "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,webViewLink",
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": `multipart/related; boundary=${b}` },
+        body: corps,
+      },
+    );
+    if (!res.ok) {
+      console.error("[schema-a-signer] Drive", res.status, (await res.text()).slice(0, 300));
+      return null;
+    }
+    const j = (await res.json()) as { id: string; webViewLink?: string };
+    return j.webViewLink ?? `https://drive.google.com/file/d/${j.id}/view`;
+  } catch (e) {
+    console.error("[schema-a-signer] Drive", e);
+    return null;
+  }
+}
+
 function htmlEmailAdv(o: {
   nom: string;
   emailClient: string | null;
@@ -159,13 +213,20 @@ function htmlEmailAdv(o: {
   ecarts: string[];
   ficheUrl: string;
   driveUrl: string | null;
+  fichierDrive: string | null;
   pdfJoint: boolean;
 }) {
   const e = escapeHtml;
   const li = (l: string) => `<li style="margin:2px 0">${e(l)}</li>`;
   const bouton = (url: string, txt: string) =>
     `<a href="${e(url)}" style="background:#1e3a2f;color:#fff;text-decoration:none;font-weight:bold;padding:11px 20px;border-radius:8px;display:inline-block;font-size:14px;margin:4px 6px 4px 0">${txt}</a>`;
-  const etapes = o.pdfJoint
+  const etapes = o.pdfJoint && o.fichierDrive
+    ? `<ol style="font-size:14px;line-height:1.6;padding-left:20px">
+  <li>Le schéma est déjà dans le Drive <b>« Schémas signés »</b> : ouvrez-le (bouton ci-dessous).</li>
+  <li>Cliquez <b>« Demandez une signature électronique »</b> et indiquez l'email du client${o.emailClient ? ` : <b>${e(o.emailClient)}</b>` : ""}.</li>
+  <li>Quand le client a signé, téléchargez le PDF signé et cliquez <b>« Joindre le schéma signé »</b> sur la fiche.</li>
+</ol>`
+    : o.pdfJoint
     ? `<ol style="font-size:14px;line-height:1.6;padding-left:20px">
   <li>Enregistrez le PDF joint dans le Drive partagé <b>« Schémas signés »</b>${o.driveUrl ? ` (bouton ci-dessous)` : ""}.</li>
   <li>Double-cliquez dessus, puis <b>« Demandez une signature électronique »</b>, et indiquez l'email du client${o.emailClient ? ` : <b>${e(o.emailClient)}</b>` : ""}.</li>
@@ -182,7 +243,7 @@ ${
     : `<p style="font-size:14px;color:#166534"><b>✓ Conforme au devis signé.</b>${o.pdfJoint ? " Le schéma à signer est en pièce jointe : il ne reste qu'à le faire signer." : ""}</p>`
 }
 ${etapes}
-<p>${bouton(o.ficheUrl, "Ouvrir la fiche")}${o.driveUrl && o.pdfJoint ? bouton(o.driveUrl, "Drive « Schémas signés »") : ""}</p>
+<p>${o.fichierDrive ? bouton(o.fichierDrive, "Ouvrir le schéma dans le Drive") : ""}${bouton(o.ficheUrl, "Ouvrir la fiche")}${o.driveUrl && o.pdfJoint && !o.fichierDrive ? bouton(o.driveUrl, "Drive « Schémas signés »") : ""}</p>
 <p style="font-size:13px;margin:16px 0 4px;color:#6b7280"><b>Configuration validée par le client</b></p>
 <ul style="font-size:13px;color:#6b7280;padding-left:20px">${o.resume.map(li).join("")}</ul>
 <p style="font-size:12px;color:#9ca3af">Email automatique du CRM Pergolab.</p>
@@ -207,7 +268,14 @@ export async function apresValidationClient(leadId: string, origin: string) {
       .limit(1);
     if (!lead) return;
 
+    // Boîte utilisée : celle du responsable de la fiche, sinon la 1ʳᵉ connectée.
+    const responsable = lead.assignedTo
+      ? (await db.select({ email: profiles.email }).from(profiles).where(eq(profiles.id, lead.assignedTo)).limit(1))[0]
+      : undefined;
+    const compte = (responsable?.email ? await resolveSender(responsable.email) : null) ?? (await resolveSender(null));
+
     let pdf: { base64: string; nom: string } | null = null;
+    let fichierDrive: string | null = null;
     const sb = supabaseAdmin();
     if (!schema.ecarts.length && sb) {
       const { bytes, reference } = await construirePdfSchema(leadId, courante, schema, null);
@@ -241,23 +309,20 @@ export async function apresValidationClient(leadId: string, origin: string) {
           .returning({ id: validationsChantier.id });
         if (maj.length) {
           pdf = { base64: Buffer.from(bytes).toString("base64"), nom };
+          if (compte) fichierDrive = await deposerSchemaDrive(compte.refreshToken, bytes, `${lead.nom} — ${nom}`);
           await db.insert(echanges).values({
             leadId,
             userId: null,
             type: "espace_client",
-            contenu: `Schéma conforme au devis : PDF à signer généré automatiquement (réf. ${reference}) et envoyé par email au conseiller`,
+            contenu: `Schéma conforme au devis : PDF à signer généré automatiquement (réf. ${reference})${fichierDrive ? ", déposé dans le Drive « Schémas signés »" : ""} et envoyé par email au conseiller${fichierDrive ? `
+${fichierDrive}` : ""}`,
           });
         }
       }
     }
 
-    // Destinataire : le responsable de la fiche, sinon la 1ʳᵉ boîte configurée.
-    const responsable = lead.assignedTo
-      ? (await db.select({ email: profiles.email }).from(profiles).where(eq(profiles.id, lead.assignedTo)).limit(1))[0]
-      : undefined;
-    const compte = (responsable?.email ? resolveSender(responsable.email) : null) ?? resolveSender(null);
     if (!compte) return;
-    const to = responsable?.email ?? compte.from.replace(/^.*<([^>]+)>.*$/, "$1");
+    const to = responsable?.email ?? adresseDe(compte.from);
     const ok = await envoyerAvecPdf({
       from: compte.from,
       refreshToken: compte.refreshToken,
@@ -273,6 +338,7 @@ export async function apresValidationClient(leadId: string, origin: string) {
         ecarts: schema.ecarts,
         ficheUrl: `${origin}/leads/${leadId}`,
         driveUrl: process.env.DRIVE_SCHEMAS_SIGNES_URL?.trim() || null,
+        fichierDrive,
         pdfJoint: !!pdf,
       }),
       pdf,

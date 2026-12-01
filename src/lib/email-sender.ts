@@ -1,61 +1,91 @@
-// Résolution de l'expéditeur Gmail selon l'utilisateur connecté.
-// Partagé entre l'action d'envoi et l'affichage de la fiche.
+import { asc, eq, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { comptesGoogle, profiles } from "@/db/schema";
+
+// Boîte Gmail (et Agenda / Drive) à utiliser selon l'utilisateur. SERVEUR UNIQUEMENT.
+// Source principale : les boîtes connectées depuis Réglages → Boîtes Google
+// (table comptes_google, une par membre). Secours : GOOGLE_SENDERS / GOOGLE_SENDER
+// (variables Vercel historiques).
 
 export type SenderAccount = { from: string; refreshToken: string };
-
-export function resolveSender(userEmail?: string | null): SenderAccount | null {
-  const raw = process.env.GOOGLE_SENDERS;
-  if (raw) {
-    try {
-      const list = JSON.parse(raw) as {
-        login: string;
-        from: string;
-        refreshToken: string;
-      }[];
-      if (userEmail) {
-        const m = list.find(
-          (s) => s.login?.trim().toLowerCase() === userEmail.trim().toLowerCase(),
-        );
-        if (m?.from && m?.refreshToken)
-          return { from: m.from, refreshToken: m.refreshToken };
-        // Adresse connectée connue mais SANS expéditeur dédié : on NE retombe
-        // PAS sur un autre compte (jamais envoyer au nom de quelqu'un d'autre).
-        return null;
-      }
-      const first = list[0];
-      if (first?.from && first?.refreshToken)
-        return { from: first.from, refreshToken: first.refreshToken };
-    } catch {
-      // JSON invalide → repli sur l'expéditeur unique ci-dessous.
-    }
-  }
-  const from = process.env.GOOGLE_SENDER;
-  const refreshToken = process.env.GOOGLE_REFRESH_TOKEN;
-  if (from && refreshToken) return { from, refreshToken };
-  return null;
-}
-
 export type SenderEntry = { label: string; from: string; refreshToken: string };
 
-// Tous les comptes d'envoi/lecture configurés (pour lire toutes les boîtes).
-export function allSenders(): SenderEntry[] {
+const expediteur = (nom: string | null, email: string) =>
+  nom?.trim() ? `${nom.trim().replace(/[<>"]/g, "")} <${email}>` : email;
+
+type EnvSender = { login: string; from: string; refreshToken: string };
+function sendersEnv(): EnvSender[] {
   const raw = process.env.GOOGLE_SENDERS;
   if (raw) {
     try {
-      const list = JSON.parse(raw) as {
-        login: string;
-        from: string;
-        refreshToken: string;
-      }[];
-      return list
-        .filter((s) => s.from && s.refreshToken)
-        .map((s) => ({ label: s.login ?? s.from, from: s.from, refreshToken: s.refreshToken }));
+      const list = JSON.parse(raw) as EnvSender[];
+      const ok = list.filter((s) => s?.from && s?.refreshToken);
+      if (ok.length) return ok;
     } catch {
-      // JSON invalide → repli ci-dessous.
+      // JSON invalide → repli sur l'expéditeur unique.
     }
   }
   const from = process.env.GOOGLE_SENDER;
   const refreshToken = process.env.GOOGLE_REFRESH_TOKEN;
-  if (from && refreshToken) return [{ label: from, from, refreshToken }];
-  return [];
+  return from && refreshToken ? [{ login: "", from, refreshToken }] : [];
+}
+
+async function comptesConnectes() {
+  try {
+    return await db
+      .select({
+        email: comptesGoogle.email,
+        nom: comptesGoogle.nom,
+        refreshToken: comptesGoogle.refreshToken,
+        login: profiles.email,
+      })
+      .from(comptesGoogle)
+      .innerJoin(profiles, eq(profiles.id, comptesGoogle.userId))
+      .orderBy(asc(comptesGoogle.connecteAt));
+  } catch (e) {
+    console.error("[email-sender] lecture comptes_google", e);
+    return [];
+  }
+}
+
+// `userEmail` = email de connexion au CRM. Connu mais sans boîte : null (on
+// n'envoie JAMAIS au nom de quelqu'un d'autre). Sans `userEmail` : 1ʳᵉ boîte.
+export async function resolveSender(userEmail?: string | null): Promise<SenderAccount | null> {
+  const comptes = await comptesConnectes();
+  const env = sendersEnv();
+  if (userEmail) {
+    const e = userEmail.trim().toLowerCase();
+    const c = comptes.find((x) => x.login?.toLowerCase() === e || x.email.toLowerCase() === e);
+    if (c) return { from: expediteur(c.nom, c.email), refreshToken: c.refreshToken };
+    const m = env.find((s) => s.login?.trim().toLowerCase() === e);
+    return m ? { from: m.from, refreshToken: m.refreshToken } : null;
+  }
+  const c = comptes[0];
+  if (c) return { from: expediteur(c.nom, c.email), refreshToken: c.refreshToken };
+  const s = env[0];
+  return s ? { from: s.from, refreshToken: s.refreshToken } : null;
+}
+
+// Toutes les boîtes (lecture des emails d'un contact dans toutes les boîtes).
+export async function allSenders(): Promise<SenderEntry[]> {
+  const comptes = await comptesConnectes();
+  const vus = new Set(comptes.map((c) => c.email.toLowerCase()));
+  const env = sendersEnv().filter((s) => {
+    const m = s.from.match(/<([^>]+)>/)?.[1] ?? s.from;
+    return !vus.has(m.trim().toLowerCase());
+  });
+  return [
+    ...comptes.map((c) => ({ label: c.email, from: expediteur(c.nom, c.email), refreshToken: c.refreshToken })),
+    ...env.map((s) => ({ label: s.login || s.from, from: s.from, refreshToken: s.refreshToken })),
+  ];
+}
+
+// Adresse email seule d'un « Nom <email> ».
+export const adresseDe = (from: string) => (from.match(/<([^>]+)>/)?.[1] ?? from).trim();
+
+// Au moins une boîte utilisable (OAuth configuré + un compte).
+export async function gmailDisponible(): Promise<boolean> {
+  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) return false;
+  const [n] = await db.select({ n: sql<number>`count(*)::int` }).from(comptesGoogle).catch(() => [{ n: 0 }]);
+  return (n?.n ?? 0) > 0 || sendersEnv().length > 0;
 }

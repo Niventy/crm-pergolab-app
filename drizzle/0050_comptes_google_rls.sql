@@ -1,0 +1,1 @@
+ALTER TABLE "comptes_google" ENABLE ROW LEVEL SECURITY;

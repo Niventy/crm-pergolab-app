@@ -21,7 +21,7 @@ export async function fetchAgenda(): Promise<{
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const account = resolveSender(user?.email);
+  const account = await resolveSender(user?.email);
   if (!account) return { ok: false, error: "Aucun compte Google pour ce profil." };
   return listUpcomingEvents(account.refreshToken, new Date().toISOString(), 15);
 }

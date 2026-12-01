@@ -22,7 +22,7 @@ export async function syncRdvAgenda(leadId: string): Promise<{ synced: boolean }
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    const account = resolveSender(user?.email);
+    const account = await resolveSender(user?.email);
     if (!account) return { synced: false };
 
     const [lead] = await db.select().from(leads).where(eq(leads.id, leadId)).limit(1);

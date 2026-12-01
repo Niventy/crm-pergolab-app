@@ -163,7 +163,7 @@ export default async function LeadPage({
     data: { user },
   } = await supabase.auth.getUser();
   const connectedEmail = user?.email ?? null;
-  const senderFrom = resolveSender(connectedEmail)?.from ?? null;
+  const senderFrom = (await resolveSender(connectedEmail))?.from ?? null;
   const emailConfigured =
     !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET && !!senderFrom;
 
@@ -708,7 +708,7 @@ export default async function LeadPage({
                   <EspaceClient
                     leadId={lead.id}
                     emailClient={lead.email}
-                    emailActif={emailDisponible()}
+                    emailActif={await emailDisponible()}
                     acces={
                       accesEspace
                         ? {

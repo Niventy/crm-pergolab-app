@@ -17,7 +17,8 @@ import {
   type DetailsClient,
   type SchemaEnregistre,
 } from "@/lib/schema-production";
-import { construirePdfSchema } from "@/lib/schema-a-signer";
+import { construirePdfSchema, deposerSchemaDrive } from "@/lib/schema-a-signer";
+import { resolveSender } from "@/lib/email-sender";
 import { createClient } from "@/lib/supabase/server";
 import { notifier } from "@/lib/notifications";
 
@@ -123,7 +124,7 @@ async function moi() {
     .from(profiles)
     .where(eq(profiles.id, userId))
     .limit(1);
-  return { id: userId, nom: p?.nom ?? p?.email ?? "Un membre de l'équipe" };
+  return { id: userId, nom: p?.nom ?? p?.email ?? "Un membre de l'équipe", email: p?.email ?? null };
 }
 
 const detailsVides = (): DetailsClient => ({
@@ -239,8 +240,22 @@ export async function approuverSchema(leadId: string) {
     type: "espace_client",
     contenu: `Schéma de production vérifié et approuvé par ${u.nom} — PDF à signer généré (réf. ${reference})`,
   });
+  // Dépôt dans le Drive « Schémas signés » avec la boîte Google de l'ADV (si connectée avec Drive).
+  const compte = u.email ? await resolveSender(u.email) : null;
+  const [l] = await db.select({ nom: leads.nom }).from(leads).where(eq(leads.id, leadId)).limit(1);
+  const fichierDrive = compte
+    ? await deposerSchemaDrive(compte.refreshToken, bytes, `${l?.nom ?? "Client"} — Schéma de production à signer — réf. ${reference}.pdf`)
+    : null;
+  if (fichierDrive)
+    await db.insert(echanges).values({
+      leadId,
+      userId: u.id,
+      type: "espace_client",
+      contenu: `Schéma à signer déposé dans le Drive « Schémas signés »
+${fichierDrive}`,
+    });
   revalidatePath(`/leads/${leadId}`);
-  return { ok: true as const, error: null, documentId: doc.id };
+  return { ok: true as const, error: null, documentId: doc.id, fichierDrive };
 }
 
 // Retour à la vérification (erreur dans le PDF, client injoignable…) : le PDF

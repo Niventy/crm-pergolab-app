@@ -28,7 +28,7 @@ export async function POST(req: Request) {
 
   // Recherche ET envoi APRÈS la réponse : même temps de réponse que l'adresse
   // soit cliente ou non.
-  if (!emailDisponible()) return reponse; // envoi pas encore configuré : rien à faire
+  if (!(await emailDisponible())) return reponse; // envoi pas encore configuré : rien à faire
   after(async () => {
     const fiches = await db
       .select({ id: leads.id })

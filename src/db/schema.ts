@@ -660,3 +660,22 @@ export type Notification = typeof notifications.$inferSelect;
 export type Facture = typeof factures.$inferSelect;
 export type Paiement = typeof paiements.$inferSelect;
 export type ValidationChantier = typeof validationsChantier.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Boîtes Google connectées depuis le CRM (Réglages → Boîtes Google) : une par
+// membre. Le refresh token sert à Gmail (envoi + lecture), à l'Agenda et au
+// Drive (dépôt des schémas à signer). Remplace GOOGLE_SENDERS (variable gardée
+// en secours). RLS sans politique : jamais exposé à l'API REST.
+// ---------------------------------------------------------------------------
+export const comptesGoogle = pgTable("comptes_google", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .unique()
+    .references(() => profiles.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  nom: text("nom"),
+  refreshToken: text("refresh_token").notNull(),
+  scopes: text("scopes"),
+  connecteAt: timestamp("connecte_at", { withTimezone: true }).notNull().defaultNow(),
+});

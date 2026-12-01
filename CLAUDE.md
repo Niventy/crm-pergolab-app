@@ -297,8 +297,14 @@ sociale) + `siret` + `tva_intracom` → Pennylane `company_customer` (type mémo
   dans `after()` ; l'OS passe le lead en « gagné » et son scénario « Remonter le lead à Meta »
   l'envoie à la Conversions API. Variables absentes → rien n'est envoyé. 404 (lead inconnu de l'OS,
   ex. saisi à la main) = normal.
-- **Gmail / Agenda** (`email-actions.ts`, `google-calendar.ts`) : OAuth par ADV via
-  `GOOGLE_SENDERS` ; le token agit sur SA boîte, `Reply-To` = ADV connecté.
+- **Gmail / Agenda / Drive** (`email-actions.ts`, `google-calendar.ts`) : chaque membre connecte SA
+  boîte Google dans **Réglages → Boîtes Google** (`/api/google/connect` → `/api/google/callback`,
+  table `comptes_google` = refresh token par membre, RLS sans politique, migrations 0049-0050).
+  Client OAuth « CRM Pergolab » du projet Google Cloud « crm pergolab » (`concise-hue-498713-s8`,
+  type INTERNE, Gmail + Calendar + Drive activées). Scopes : gmail.send, gmail.readonly,
+  calendar.events, drive (dépôt des schémas dans le Drive partagé « Schémas signés »).
+  `resolveSender` / `allSenders` (`lib/email-sender.ts`, ASYNC) lisent la table, puis
+  `GOOGLE_SENDERS` en secours. Le token agit sur SA boîte, `Reply-To` = ADV connecté.
 
 ## Bibliothèques internes
 `lib/devis-calc.ts` (TVA), `lib/devis-accepte.ts`, `lib/facturation.ts`,

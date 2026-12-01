@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 export default async function EspaceConnexionPage() {
   const jeton = (await cookies()).get(COOKIE_ESPACE)?.value;
   if (jeton && (await resoudreJeton(jeton))) redirect(`/espace/${jeton}`);
-  const envoiActif = emailDisponible();
+  const envoiActif = await emailDisponible();
   const infos = envoiActif ? null : await getInfosEntreprise();
 
   return (

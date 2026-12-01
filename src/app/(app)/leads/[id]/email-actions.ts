@@ -37,7 +37,7 @@ export async function sendLeadEmail(
   } = await supabase.auth.getUser();
   const replyTo = user?.email ?? undefined;
 
-  const account = resolveSender(user?.email);
+  const account = await resolveSender(user?.email);
   if (!account)
     return { ok: false, error: "Aucun expéditeur Gmail configuré." };
   const sender = account.from;
@@ -166,7 +166,7 @@ export async function fetchLeadEmails(
   if (!clientId || !clientSecret)
     return { ok: false, error: "Email non configuré." };
 
-  const accounts = allSenders();
+  const accounts = await allSenders();
   if (accounts.length === 0)
     return { ok: false, error: "Aucun compte Gmail configuré." };
 
@@ -316,7 +316,7 @@ export async function sendDevisParGmail(
     data: { user },
   } = await supabase.auth.getUser();
   const replyTo = user?.email ?? undefined;
-  const account = resolveSender(user?.email);
+  const account = await resolveSender(user?.email);
   if (!account) return { ok: false, error: "Aucun expéditeur Gmail configuré." };
 
   // 1) Récupère le PDF du devis depuis Pennylane.

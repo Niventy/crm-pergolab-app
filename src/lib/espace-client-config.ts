@@ -1,4 +1,4 @@
-import { resolveSender } from "@/lib/email-sender";
+import { gmailDisponible } from "@/lib/email-sender";
 
 // Fonctions de l'espace client qui dépendent d'une clé externe. Tant qu'une clé
 // manque (ou n'est qu'un emplacement « à remplir »), la fonction est MASQUÉE
@@ -15,5 +15,4 @@ export function cleServiceRole(): string | null {
 export const stockageClientDisponible = () => !!cleServiceRole();
 
 // Envoi d'emails Gmail configuré (OAuth + au moins une boîte d'envoi).
-export const emailDisponible = () =>
-  !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET && !!resolveSender(null);
+export const emailDisponible = () => gmailDisponible();
