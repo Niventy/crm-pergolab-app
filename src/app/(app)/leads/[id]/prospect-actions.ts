@@ -121,6 +121,14 @@ export async function fixerRdv(
 // RDV à reprogrammer (client absent / a annulé) : statut + journal.
 export async function rdvAReprogrammer(leadId: string, commentaire?: string | null) {
   const userId = await currentUserId();
+  // RDV téléphonique manqué : la fiche quitte « RDV Téléphonique » pour l'étape dédiée.
+  const [l] = await db
+    .select({ code: stages.code })
+    .from(leads)
+    .leftJoin(stages, eq(stages.id, leads.stageId))
+    .where(eq(leads.id, leadId))
+    .limit(1);
+  if (l?.code === STAGE.RDV_TEL) await deplacer(leadId, STAGE.RDV_TEL_A_REPROGRAMMER, userId);
   await db
     .update(leads)
     .set({ rdvStatut: "a_reprogrammer", updatedAt: new Date(), updatedBy: userId })

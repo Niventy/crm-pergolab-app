@@ -61,7 +61,9 @@ Google Calendar en OAuth (refresh token par ADV) · Vercel.
 
 ## Pipeline (table `stages`, cycle + code)
 CYCLE 1 Prospection : À traiter (`a_traiter`) · Pas de réponse · Rappeler · RDV
-Téléphonique · Devis à envoyer · Projet à venir (`projet_a_venir`, projet plus tard : hors
+Téléphonique · RDV téléphonique à reprogrammer (`rdv_tel_a_reprogrammer`, appel prévu manqué : bouton
+« RDV à reprogrammer » depuis RDV Téléphonique y déplace la fiche ; file RDV du Planning ; sans commentaire
+obligatoire) · Devis à envoyer · Projet à venir (`projet_a_venir`, projet plus tard : hors
 file « sommeil » du Planning, remonte via sa relance) · Hors Zone KO (perdue) · Non qualifié KO (perdue).
 CYCLE 2 Devis & closing : Rendez-vous · Devis envoyé (`devis_envoye`) · Signée
 (`signee`, gagnée, passage) · KO (perdue).

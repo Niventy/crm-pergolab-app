@@ -82,13 +82,13 @@ export default async function EmploiDuTempsPage() {
     const ageH = (now - new Date(l.updatedAt).getTime()) / H;
     const rdvDuJour = l.rdvDate === today && l.rdvStatut !== "honore";
 
-    if (l.rdvStatut === "a_reprogrammer" || rdvDuJour) {
+    if (l.rdvStatut === "a_reprogrammer" || rdvDuJour || code === STAGE.RDV_TEL_A_REPROGRAMMER) {
       b.rdv.push({
         id: l.id,
         nom: l.nom,
         sousTitre:
-          l.rdvStatut === "a_reprogrammer"
-            ? "RDV à reprogrammer"
+          l.rdvStatut === "a_reprogrammer" || code === STAGE.RDV_TEL_A_REPROGRAMMER
+            ? "RDV à reprogrammer · proposer un nouveau créneau"
             : `RDV aujourd'hui${l.rdvType ? ` · ${l.rdvType}` : ""}`,
       });
     } else if (l.nextRelanceDate && l.nextRelanceDate <= today) {

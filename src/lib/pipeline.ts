@@ -28,6 +28,8 @@ export const STAGE = {
   PAS_DE_REPONSE: "pas_de_reponse",
   RAPPELER: "rappeler",
   RDV_TEL: "rdv_telephonique",
+  // Le prospect n'a pas répondu au RDV téléphonique prévu : à relancer, nouveau créneau.
+  RDV_TEL_A_REPROGRAMMER: "rdv_tel_a_reprogrammer",
   DEVIS_A_ENVOYER: "devis_a_envoyer",
   // Prospect intéressé, projet plus tard (à relancer) — pas une perte.
   PROJET_A_VENIR: "projet_a_venir",
@@ -55,6 +57,7 @@ export const STAGE_CODE_PAR_NOM: Record<string, StageCode> = {
   "Pas de réponse": STAGE.PAS_DE_REPONSE,
   Rappeler: STAGE.RAPPELER,
   "RDV Téléphonique": STAGE.RDV_TEL,
+  "RDV téléphonique à reprogrammer": STAGE.RDV_TEL_A_REPROGRAMMER,
   "Devis à envoyer": STAGE.DEVIS_A_ENVOYER,
   "Projet à venir": STAGE.PROJET_A_VENIR,
   "Hors Zone KO": STAGE.HORS_ZONE_KO,
@@ -91,6 +94,7 @@ export const raisonAutoPour = (code: string | null | undefined): string | null =
 export const commentaireRequisPour = (s: { code: string | null; cycle: number }): boolean =>
   s.cycle !== 3 &&
   s.code !== STAGE.PAS_DE_REPONSE &&
+  s.code !== STAGE.RDV_TEL_A_REPROGRAMMER &&
   s.code !== STAGE.HORS_ZONE_KO &&
   s.code !== STAGE.NON_QUALIFIE_KO;
 
