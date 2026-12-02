@@ -34,8 +34,11 @@ Google Calendar en OAuth (refresh token par ADV) · Vercel.
   enregistrés (`devis.montant*`) sont ceux RELUS de Pennylane après création /
   modification (`totauxDevis`), avertissement à l'ADV s'ils diffèrent du calcul.
   Taux valides : `TVA_OPTIONS` = 20 / 10 / 5,5 / 0 (0 → `exempt` Pennylane).
-- **Devis accepté** (`devis.accepte_at`, un seul par fiche) = source du montant
-  du lead (`leads.montant` HT, `leads.montant_ttc`), de la facturation et du CA.
+- **Devis accepté** (`devis.accepte_at`) = source du montant du lead (`leads.montant` HT,
+  `leads.montant_ttc`), de la facturation et du CA. Un par fiche par défaut (« Marquer signé » /
+  « Remplacer le signé » : les autres = Non retenu) ; un client qui signe PLUSIEURS commandes
+  (pergola + carport…) les cumule sur SA fiche (« Commande en plus », `accepterDevis(…, {cumuler})`) :
+  montant = SOMME des devis acceptés (`recalculerMontantsSignes`), facturation sur leurs lignes cumulées.
   Auto-accepté à la signature s'il est unique ; sinon bouton « Marquer signé ».
   Un devis accepté (ou accepté/signé côté Pennylane) est en lecture seule → « Dupliquer ».
 - **Facturation** : acompte saisi en TTC, réparti par taux au prorata du devis ;

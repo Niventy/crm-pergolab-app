@@ -35,7 +35,7 @@ type DevisRow = {
   statut: string | null;
   lienExterne: string | null;
   externalId: string | null;
-  accepte: boolean; // devis signé par le client (un seul par fiche)
+  accepte: boolean; // devis signé par le client (plusieurs = commandes cumulées)
 };
 
 export function DevisEditor({
@@ -85,14 +85,17 @@ export function DevisEditor({
     });
   };
 
-  const accepter = (d: DevisRow) => {
+  const unSigne = devisExistants.some((x) => x.accepte);
+  const accepter = (d: DevisRow, cumuler = false) => {
     setAccId(d.id);
     start(async () => {
-      const r = await marquerDevisAccepte(leadId, d.id);
+      const r = await marquerDevisAccepte(leadId, d.id, cumuler);
       setAccId(null);
       if (r.ok) {
-        toast.success(`Devis ${d.numero ?? ""} marqué signé`, {
-          description: "Il fixe le montant de la commande et la base de facturation.",
+        toast.success(cumuler ? `Devis ${d.numero ?? ""} ajouté aux commandes signées` : `Devis ${d.numero ?? ""} marqué signé`, {
+          description: cumuler
+            ? "Le montant de la fiche = la somme des commandes signées."
+            : "Il fixe le montant de la commande et la base de facturation.",
         });
         router.refresh();
       } else toast.error(r.error ?? "Échec");
@@ -151,7 +154,18 @@ export function DevisEditor({
                     ) : (
                       <BadgeCheck className="size-3.5" />
                     )}
-                    Marquer signé
+                    {unSigne ? "Remplacer le signé" : "Marquer signé"}
+                  </button>
+                ) : null}
+                {!d.accepte && unSigne ? (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => accepter(d, true)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-green-700 hover:underline disabled:opacity-50"
+                    title="Le client a signé AUSSI ce devis (autre commande) : il s'ajoute au montant de la fiche"
+                  >
+                    <BadgeCheck className="size-3.5" /> Commande en plus
                   </button>
                 ) : null}
                 <Link

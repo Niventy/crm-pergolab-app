@@ -7,7 +7,7 @@ import { leads, stages, notes, echanges, profiles, devis } from "@/db/schema";
 import { normaliserCodePostal } from "@/lib/departements";
 import { currentUserId } from "@/lib/current-user";
 import { notifier } from "@/lib/notifications";
-import { accepterDevis, autoAccepterDevisSiUnique } from "@/lib/devis-accepte";
+import { accepterDevis, autoAccepterDevisSiUnique, recalculerMontantsSignes } from "@/lib/devis-accepte";
 import { commentaireRequisPour, raisonAutoPour, statutPourStage, STAGE, type StageCode } from "@/lib/pipeline";
 import { etapeEffective, libelleDeplacement, stageParCode } from "@/lib/pipeline-server";
 import { avertissementSchema } from "@/lib/chantier-validation-server";
@@ -248,8 +248,8 @@ export async function changerEtape(
 
 // Marque le devis SIGNÉ par le client (un seul par lead). Fixe le montant du
 // lead et sert de base à la facturation (acompte / solde par taux de TVA).
-export async function marquerDevisAccepte(leadId: string, devisId: string) {
-  const r = await accepterDevis(leadId, devisId);
+export async function marquerDevisAccepte(leadId: string, devisId: string, cumuler = false) {
+  const r = await accepterDevis(leadId, devisId, { cumuler });
   if (r.ok) {
     const [d] = await db
       .select({ numero: devis.numero })
@@ -260,7 +260,9 @@ export async function marquerDevisAccepte(leadId: string, devisId: string) {
       leadId,
       userId: await currentUserId(),
       type: "devis_accepte",
-      contenu: `Devis ${d?.numero ?? ""} marqué signé`.trim(),
+      contenu: cumuler
+        ? `Devis ${d?.numero ?? ""} ajouté aux commandes signées`
+        : `Devis ${d?.numero ?? ""} marqué signé`.trim(),
     });
     revalidatePath(`/leads/${leadId}`);
     revalidatePath("/kanban");
@@ -417,7 +419,8 @@ export async function supprimerDevis(leadId: string, devisId: string) {
     .where(eq(devis.leadId, leadId))
     .orderBy(desc(devis.createdAt));
   const ref = restants.find((r) => r.accepteAt) ?? restants[0] ?? null;
-  await db
+  // Commandes signées restantes : le montant est leur somme ; sinon le devis restant.
+  if (!(await recalculerMontantsSignes(leadId))) await db
     .update(leads)
     .set({
       montant: ref?.montant ?? null,

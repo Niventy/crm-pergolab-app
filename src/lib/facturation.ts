@@ -62,10 +62,30 @@ async function devisDeReference(leadId: string): Promise<{
     orderBy: [desc(devis.createdAt)],
   });
   if (rows.length === 0) return { devisRef: null, raison: "aucun" };
-  const accepte = rows.find((r) => r.accepteAt);
-  const d = accepte ?? (rows.length === 1 ? rows[0] : null);
-  if (!d) return { devisRef: null, raison: "choix" };
+  // Plusieurs commandes signées (pergola + carport…) : la base de facturation
+  // est leur ensemble (lignes cumulées).
+  const acceptes = rows.filter((r) => r.accepteAt).reverse();
+  const choisis = acceptes.length ? acceptes : rows.length === 1 ? [rows[0]] : [];
+  if (!choisis.length) return { devisRef: null, raison: "choix" };
+  const refs = await Promise.all(choisis.map(lignesDuDevis));
+  const lignes = refs.flatMap((r) => r.lignes);
+  const ht = refs.reduce((a, r) => a + r.ht, 0);
+  const ttc = refs.reduce((a, r) => a + r.ttc, 0);
+  return {
+    devisRef: {
+      id: choisis[0].id,
+      numero: choisis.map((d) => d.numero).filter(Boolean).join(" + ") || null,
+      ht: r2(ht),
+      ttc: r2(ttc),
+      lignes,
+      parTaux: [...netParTaux(lignes).entries()].map(([taux, h]) => ({ taux, ht: r2(h) })),
+      accepte: acceptes.length > 0,
+    },
+    raison: null,
+  };
+}
 
+async function lignesDuDevis(d: typeof devis.$inferSelect): Promise<{ lignes: LigneCalc[]; ht: number; ttc: number }> {
   // Lignes : instantané en base, sinon relues dans Pennylane (anciens devis) et
   // mémorisées pour la suite.
   let lignes = (d.lignes as LigneCalc[] | null) ?? null;
@@ -95,18 +115,7 @@ async function devisDeReference(leadId: string): Promise<{
 
   const ht = lignes.length ? totalHt(lignes) : Number(d.montant ?? 0);
   const ttc = lignes.length ? totalTtc(lignes) : Number(d.montantTtc ?? 0);
-  return {
-    devisRef: {
-      id: d.id,
-      numero: d.numero,
-      ht,
-      ttc,
-      lignes,
-      parTaux: [...netParTaux(lignes).entries()].map(([taux, h]) => ({ taux, ht: r2(h) })),
-      accepte: !!d.accepteAt,
-    },
-    raison: null,
-  };
+  return { lignes, ht, ttc };
 }
 
 // Aligne le statut des factures avec Pennylane : un brouillon supprimé côté
