@@ -11,18 +11,19 @@ import { logout } from "@/app/login/actions";
 import { NotificationBell } from "@/components/notification-bell";
 import type { NotifItem } from "@/app/(app)/notifications-actions";
 
-type Item = { href: string; label: string; exact?: boolean; match?: string };
+type Item = { href: string; label: string; exact?: boolean; match?: string; badge?: number };
 
 // Navigation À PLAT : les écrans du quotidien en 1 clic (Kanban en premier),
 // les écrans secondaires dans « Plus ». Avant : 4 menus déroulants qui cachaient
 // 12 pages et mettaient le Kanban à 2 clics.
-function buildNav(admin: boolean): { principaux: Item[]; plus: Item[] } {
+function buildNav(admin: boolean, suivi: number): { principaux: Item[]; plus: Item[] } {
   return {
     principaux: [
       { href: "/kanban", label: "Kanban" },
       { href: "/liste", label: "Liste" },
       { href: "/clients", label: "Clients" },
       { href: "/devis", label: "Devis" },
+      { href: "/suivi", label: "Suivi", badge: suivi },
       { href: "/emploi-du-temps", label: "Planning" },
       { href: "/dashboard", label: "Dashboard" },
     ],
@@ -40,14 +41,16 @@ export function AppNav({
   email,
   role,
   notifs,
+  suivi = 0,
 }: {
   email: string | null;
   role?: string;
   notifs: { items: NotifItem[]; unread: number };
+  suivi?: number;
 }) {
   const pathname = usePathname();
   const admin = role === "admin";
-  const { principaux, plus } = buildNav(admin);
+  const { principaux, plus } = buildNav(admin, suivi);
   const [plusOpen, setPlusOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -93,6 +96,11 @@ export function AppNav({
       )}
     >
       {it.label}
+      {it.badge ? (
+        <span className="ml-1 inline-flex min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-4 text-white">
+          {it.badge > 99 ? "99+" : it.badge}
+        </span>
+      ) : null}
       {!mobile && itemActive(it) ? (
         <span className="absolute inset-x-2 -bottom-[11px] h-0.5 rounded-full bg-brand" />
       ) : null}

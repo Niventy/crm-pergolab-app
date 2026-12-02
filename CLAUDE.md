@@ -217,6 +217,12 @@ recherche ⌘K et de la Liste (bouton « afficher »).
   fournisseur » et la pose sans schéma SIGNÉ : avertissement (toast + bandeau rouge,
   `commandeSansSchema`), jamais bloquant. Alternative automatisable étudiée : Docage (API).
 - Téléphones : affichés via `formatTelephone` (« 06 58 24 33 61 »), liens via `telHref` (+33…).
+- **Suivi commercial** (`/suivi`, `lib/suivi-commercial.ts`) : Kanban de tout ce qui attend le client —
+  Devis à envoyer · Envoyés < 14 j · 14–30 j (à relancer) · > 30 j (dernière relance / clôturer) · Acompte non
+  reçu (signé, 0 encaissé, base TTC) · Solde à encaisser (posé, reste > 0). Date d'envoi = dernier `echanges`
+  `devis_envoye`. Bouton « Relancé » = `logActivite(relance)` + relance à J+7 ; carte « à jour » (grisée) si contact
+  < 7 j ou relance programmée. Défaut : MES dossiers ; admin : équipe / ADV. Pastille rouge dans la nav
+  (`compteSuiviUrgent`, layout).
 - **Planning** (`/emploi-du-temps`) : files personnelles (RDV, relances, rappels,
   devis, sommeil, chantiers) + tâches + agenda Google.
 - **Dashboard / Commercial / Comptabilité (admin)** : `dashboard/data.ts › getStats`,
