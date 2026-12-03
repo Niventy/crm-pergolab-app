@@ -7,8 +7,8 @@ import { echanges, leads, stages } from "@/db/schema";
 import { currentUserId } from "@/lib/current-user";
 import { STAGE, type StageCode } from "@/lib/pipeline";
 import { stageParCode } from "@/lib/pipeline-server";
-import { syncRdvAgenda } from "@/lib/rdv-agenda";
-import { formatDate } from "@/lib/format";
+import { annulerRdvAgenda, syncRdvAgenda } from "@/lib/rdv-agenda";
+import { formatDate, todayParis } from "@/lib/format";
 
 // Actions « un clic » de la prospection : ce que l'ADV fait 20 fois par jour au
 // téléphone. Chacune journalise, met à jour les champs liés et déplace l'étape
@@ -97,9 +97,22 @@ export async function fixerRdv(
   const type = data.type === "visio" || data.type === "telephone" ? data.type : "physique";
   const appel = type === "telephone";
 
+  // Nouveau RDV ≠ déplacement : après un appel (téléphone → RDV physique / visio,
+  // ou l'inverse) ou un RDV déjà passé, on crée un NOUVEL évènement Google ;
+  // l'ancien reste dans l'agenda comme historique.
+  const [avant] = await db
+    .select({ date: leads.rdvDate, type: leads.rdvType, eventId: leads.rdvEventId })
+    .from(leads)
+    .where(eq(leads.id, leadId))
+    .limit(1);
+  const nouveau =
+    !!avant?.eventId &&
+    ((avant.type === "telephone") !== appel || (!!avant.date && avant.date < todayParis()));
+
   await db
     .update(leads)
     .set({
+      ...(nouveau ? { rdvEventId: null } : {}),
       rdvDate: data.date,
       rdvHeure: heure,
       rdvType: type,
@@ -136,7 +149,9 @@ export async function fixerRdv(
   return { ok: true as const, error: null, agenda: agenda.synced };
 }
 
-// RDV à reprogrammer (client absent / a annulé) : statut + journal.
+// RDV à reprogrammer (client absent / a annulé) : statut + journal ; l'évènement
+// Google à venir est supprimé (annulation envoyée au client), un RDV passé reste
+// dans l'agenda. Le prochain « RDV fixé » crée un nouvel évènement.
 export async function rdvAReprogrammer(leadId: string, commentaire?: string | null) {
   const userId = await currentUserId();
   // RDV téléphonique manqué : la fiche quitte « RDV Téléphonique » pour l'étape dédiée.
@@ -151,6 +166,7 @@ export async function rdvAReprogrammer(leadId: string, commentaire?: string | nu
     .update(leads)
     .set({ rdvStatut: "a_reprogrammer", updatedAt: new Date(), updatedBy: userId })
     .where(eq(leads.id, leadId));
+  await annulerRdvAgenda(leadId);
   await db.insert(echanges).values({
     leadId,
     userId,

@@ -22,34 +22,38 @@ export type CalEvent = {
   attendeeEmail?: string | null;
 };
 
-// Crée ou met à jour l'évènement RDV. Renvoie l'id, ou null si échec.
+// Crée (eventId null) ou met à jour l'évènement RDV dans l'agenda du compte.
+// `status` = code HTTP en cas d'échec (404 / 410 : évènement absent de CET agenda
+// ou supprimé → l'appelant essaie un autre agenda ou le recrée).
 export async function upsertCalendarEvent(
   refreshToken: string,
   eventId: string | null,
   ev: CalEvent,
   invite: boolean,
-): Promise<{ id: string | null; error?: string }> {
+): Promise<{ id: string | null; status?: number; error?: string }> {
   const token = await accessToken(refreshToken);
-  if (!token) return { id: null, error: "Auth Agenda échouée." };
+  if (!token) return { id: null, status: 401, error: "Auth Agenda échouée." };
 
   const body: Record<string, unknown> = {
     summary: ev.summary,
     description: ev.description,
-    location: ev.location,
+    location: ev.location ?? null,
+    // Un évènement supprimé à la main dans Google reste « cancelled » : on le rétablit.
+    status: "confirmed",
   };
   if (ev.allDayDate) {
-    body.start = { date: ev.allDayDate };
-    body.end = { date: ev.allDayDate };
+    body.start = { date: ev.allDayDate, dateTime: null };
+    body.end = { date: ev.allDayDate, dateTime: null };
   } else {
-    body.start = { dateTime: ev.startISO, timeZone: "Europe/Paris" };
-    body.end = { dateTime: ev.endISO, timeZone: "Europe/Paris" };
+    body.start = { dateTime: ev.startISO, timeZone: "Europe/Paris", date: null };
+    body.end = { dateTime: ev.endISO, timeZone: "Europe/Paris", date: null };
   }
   const invited = invite && ev.attendeeEmail;
   if (invited) body.attendees = [{ email: ev.attendeeEmail }];
 
   const sendUpdates = invited ? "all" : "none";
   const url = eventId
-    ? `${CAL}/calendars/primary/events/${eventId}?sendUpdates=${sendUpdates}`
+    ? `${CAL}/calendars/primary/events/${encodeURIComponent(eventId)}?sendUpdates=${sendUpdates}`
     : `${CAL}/calendars/primary/events?sendUpdates=${sendUpdates}`;
 
   const res = await fetch(url, {
@@ -62,22 +66,26 @@ export async function upsertCalendarEvent(
   });
   if (!res.ok) {
     const detail = await res.text();
-    return { id: null, error: `Agenda ${res.status} — ${detail.slice(0, 200)}` };
+    return { id: null, status: res.status, error: `Agenda ${res.status} — ${detail.slice(0, 200)}` };
   }
   const json = (await res.json()) as { id?: string };
   return { id: json.id ?? null };
 }
 
+// Supprime l'évènement (le client invité reçoit l'annulation si `prevenir`).
+// Renvoie le code HTTP : 2xx / 410 = supprimé · 404 = pas dans CET agenda.
 export async function deleteCalendarEvent(
   refreshToken: string,
   eventId: string,
-): Promise<void> {
+  prevenir = true,
+): Promise<number> {
   const token = await accessToken(refreshToken);
-  if (!token) return;
-  await fetch(
-    `${CAL}/calendars/primary/events/${eventId}?sendUpdates=all`,
+  if (!token) return 401;
+  const res = await fetch(
+    `${CAL}/calendars/primary/events/${encodeURIComponent(eventId)}?sendUpdates=${prevenir ? "all" : "none"}`,
     { method: "DELETE", headers: { Authorization: `Bearer ${token}` } },
   );
+  return res.status;
 }
 
 export type UpcomingEvent = {

@@ -36,6 +36,7 @@ import {
   type DevisLine,
 } from "@/lib/pennylane";
 import { signalerSignatureOs } from "@/lib/niventy-os";
+import { annulerRdvAgenda } from "@/lib/rdv-agenda";
 
 // Journalise une activité (pilule d'action rapide) + met à jour le champ lié.
 export async function logActivite(
@@ -238,6 +239,8 @@ export async function changerEtape(
     await autoAccepterDevisSiUnique(leadId);
     signalerSignatureOs(leadId);
   }
+  // Perdu : le RDV à venir est retiré de Google Agenda (annulation envoyée au client).
+  if (statut === "perdue") await annulerRdvAgenda(leadId, { seulementAVenir: true });
 
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/kanban");

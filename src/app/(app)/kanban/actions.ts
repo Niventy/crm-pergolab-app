@@ -11,6 +11,7 @@ import { etapeEffective, libelleDeplacement } from "@/lib/pipeline-server";
 import { changerEtape } from "@/app/(app)/leads/[id]/actions";
 import { avertissementSchema } from "@/lib/chantier-validation-server";
 import { signalerSignatureOs } from "@/lib/niventy-os";
+import { annulerRdvAgenda } from "@/lib/rdv-agenda";
 
 // Déplace un lead vers une autre étape. Met à jour le statut gagnée/perdue
 // selon les drapeaux de l'étape cible, et journalise le déplacement dans
@@ -70,6 +71,8 @@ export async function updateLeadStage(leadId: string, stageId: string, opts: { d
     await autoAccepterDevisSiUnique(leadId);
     signalerSignatureOs(leadId);
   }
+  // Perdu : le RDV à venir est retiré de Google Agenda (annulation envoyée au client).
+  if (statut === "perdue") await annulerRdvAgenda(leadId, { seulementAVenir: true });
 
   revalidatePath("/kanban");
   revalidatePath(`/leads/${leadId}`);

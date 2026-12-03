@@ -323,6 +323,12 @@ sociale) + `siret` + `tva_intracom` → Pennylane `company_customer` (type mémo
   calendar.events, drive (dépôt des schémas dans le Drive partagé « Schémas signés »).
   `resolveSender` / `allSenders` (`lib/email-sender.ts`, ASYNC) lisent la table, puis
   `GOOGLE_SENDERS` en secours. Le token agit sur SA boîte, `Reply-To` = ADV connecté.
+  **Agenda (`lib/rdv-agenda.ts`, sens unique CRM → Google)** : « RDV fixé » / « Modifier le RDV » crée ou
+  déplace l'évènement (client invité) dans l'agenda de l'ADV connecté ; l'évènement d'un collègue est
+  retrouvé en essayant chaque boîte ; supprimé dans Google → recréé. Nouvel évènement (l'ancien reste en
+  historique) si le RDV précédent est passé ou change de nature (téléphone ↔ physique / visio).
+  « RDV à reprogrammer » et passage en perdu : évènement À VENIR supprimé, annulation envoyée au client
+  (`annulerRdvAgenda`). « Tout modifier » ne resynchronise que si le RDV ou le statut change.
 
 ## Bibliothèques internes
 `lib/devis-calc.ts` (TVA), `lib/devis-accepte.ts`, `lib/facturation.ts`,

@@ -95,6 +95,14 @@ export async function updateLead(leadId: string, data: LeadEditInput) {
     }
   }
 
+  // État du RDV avant enregistrement : Google Agenda n'est touché (et le client
+  // notifié) que si le RDV ou le statut change vraiment.
+  const [avantRdv] = await db
+    .select({ d: leads.rdvDate, h: leads.rdvHeure, t: leads.rdvType, s: leads.statut })
+    .from(leads)
+    .where(eq(leads.id, leadId))
+    .limit(1);
+
   await db
     .update(leads)
     .set({
@@ -173,7 +181,13 @@ export async function updateLead(leadId: string, data: LeadEditInput) {
   }
 
   // --- Synchronisation Google Agenda (RDV) — helper partagé avec la fiche ---
-  await syncRdvAgenda(leadId);
+  const rdvChange =
+    !avantRdv ||
+    avantRdv.d !== orNull(data.rdvDate) ||
+    avantRdv.h !== orNull(data.rdvHeure) ||
+    avantRdv.t !== orNull(data.rdvType) ||
+    avantRdv.s !== statut;
+  if (rdvChange) await syncRdvAgenda(leadId);
 
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/kanban");
