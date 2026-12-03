@@ -22,8 +22,13 @@ export async function fetchAgenda(): Promise<{
     data: { user },
   } = await supabase.auth.getUser();
   const account = await resolveSender(user?.email);
-  if (!account) return { ok: false, error: "Aucun compte Google pour ce profil." };
-  return listUpcomingEvents(account.refreshToken, new Date().toISOString(), 15);
+  if (!account) return { ok: false, error: "aucun" };
+  try {
+    return await listUpcomingEvents(account.refreshToken, new Date().toISOString(), 15);
+  } catch (e) {
+    console.error("[agenda] lecture", e);
+    return { ok: false, error: "Agenda Google indisponible, réessaie." };
+  }
 }
 
 // Ajoute une tâche pour la personne connectée (rattachable à un lead).

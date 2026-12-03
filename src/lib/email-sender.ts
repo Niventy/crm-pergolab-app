@@ -70,9 +70,12 @@ export async function resolveSender(userEmail?: string | null): Promise<SenderAc
 export async function allSenders(): Promise<SenderEntry[]> {
   const comptes = await comptesConnectes();
   const vus = new Set(comptes.map((c) => c.email.toLowerCase()));
+  // Membres ayant connecté leur boîte : leur ancienne entrée GOOGLE_SENDERS (jeton
+  // souvent révoqué → « invalid_grant » à chaque lecture) est ignorée.
+  const logins = new Set(comptes.map((c) => c.login?.toLowerCase()).filter(Boolean));
   const env = sendersEnv().filter((s) => {
     const m = s.from.match(/<([^>]+)>/)?.[1] ?? s.from;
-    return !vus.has(m.trim().toLowerCase());
+    return !vus.has(m.trim().toLowerCase()) && !logins.has(s.login?.trim().toLowerCase());
   });
   return [
     ...comptes.map((c) => ({ label: c.email, from: expediteur(c.nom, c.email), refreshToken: c.refreshToken })),

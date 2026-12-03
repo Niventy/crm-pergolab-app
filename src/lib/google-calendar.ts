@@ -2,19 +2,13 @@
 // Nécessite le scope https://www.googleapis.com/auth/calendar.events dans les
 // refresh tokens de GOOGLE_SENDERS (à ajouter lors de la régénération OAuth).
 
-import { OAuth2Client } from "google-auth-library";
+import { jetonAcces } from "@/lib/google-oauth";
 
 const CAL = "https://www.googleapis.com/calendar/v3";
 
-async function accessToken(refreshToken: string): Promise<string | null> {
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  if (!clientId || !clientSecret) return null;
-  const client = new OAuth2Client(clientId, clientSecret);
-  client.setCredentials({ refresh_token: refreshToken });
-  const at = await client.getAccessToken();
-  return typeof at === "string" ? at : (at?.token ?? null);
-}
+// Jeton d'accès (null si la boîte est déconnectée / révoquée : jamais d'exception,
+// sinon le bloc Agenda du Planning restait bloqué sur « Chargement… »).
+const accessToken = jetonAcces;
 
 export type CalEvent = {
   summary: string;
@@ -102,7 +96,7 @@ export async function listUpcomingEvents(
   maxResults = 15,
 ): Promise<{ ok: boolean; events?: UpcomingEvent[]; error?: string }> {
   const token = await accessToken(refreshToken);
-  if (!token) return { ok: false, error: "Auth Agenda échouée." };
+  if (!token) return { ok: false, error: "auth" };
 
   const params = new URLSearchParams({
     timeMin: timeMinISO,

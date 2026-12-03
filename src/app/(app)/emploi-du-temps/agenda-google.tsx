@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { RefreshCw, ExternalLink, MapPin } from "lucide-react";
 import type { UpcomingEvent } from "@/lib/google-calendar";
@@ -42,6 +43,11 @@ export function AgendaGoogle() {
         setError(r.error ?? "Erreur");
       }
       setLoading(false);
+    }).catch(() => {
+      if (!alive) return;
+      setEvents([]);
+      setError("Agenda Google indisponible, réessaie.");
+      setLoading(false);
     });
     return () => {
       alive = false;
@@ -73,8 +79,20 @@ export function AgendaGoogle() {
         <p className="text-sm text-muted-foreground">Chargement…</p>
       ) : error === "scope" ? (
         <p className="text-sm text-amber-700">
-          Agenda non autorisé — régénère les tokens Google avec le scope{" "}
-          <code>calendar.events</code>.
+          Agenda non autorisé pour ta boîte.{" "}
+          <Link href="/reglages/google" className="font-semibold underline">
+            Reconnecter ma boîte
+          </Link>{" "}
+          en acceptant l&apos;accès à Google Agenda.
+        </p>
+      ) : error === "auth" || error === "aucun" ? (
+        <p className="text-sm text-amber-700">
+          {error === "auth"
+            ? "Google refuse l'accès à ton agenda (connexion expirée ou révoquée)."
+            : "Aucune boîte Google connectée à ton compte."}{" "}
+          <Link href="/reglages/google" className="font-semibold underline">
+            {error === "auth" ? "Reconnecter ma boîte" : "Connecter ma boîte"}
+          </Link>
         </p>
       ) : error ? (
         <p className="text-sm text-muted-foreground">{error}</p>
