@@ -118,7 +118,7 @@ export async function updateLead(leadId: string, data: LeadEditInput) {
       assignedTo: orNull(data.assignedTo),
       rdvDate: orNull(data.rdvDate),
       rdvHeure: orNull(data.rdvHeure),
-      rdvType: orNull(data.rdvType) as "physique" | "visio" | null,
+      rdvType: orNull(data.rdvType) as "physique" | "visio" | "telephone" | null,
       rdvStatut: orNull(data.rdvStatut) as
         | "prevu"
         | "a_reprogrammer"

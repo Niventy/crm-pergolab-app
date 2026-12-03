@@ -16,7 +16,11 @@ type StageLite = {
   cycle: number;
   position: number;
   isPerdue: boolean;
+  isGagnee?: boolean;
 };
+
+const aujourdhui = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
 
 const CYCLE_LABEL: Record<number, string> = {
   1: "Prospection",
@@ -39,7 +43,10 @@ export function StageMover({
   const [target, setTarget] = useState<StageLite | null>(null);
   const [commentaire, setCommentaire] = useState("");
   const [raison, setRaison] = useState("");
+  const [dateSign, setDateSign] = useState("");
   const [pending, start] = useTransition();
+  // « Signée » : la date RÉELLE de signature range le CA dans le bon mois.
+  const signature = !!target?.isGagnee;
 
   // Commentaire requis en prospection / closing, sauf « Pas de réponse » ;
   // facultatif sur les étapes de chantier (cycle 3).
@@ -54,6 +61,7 @@ export function StageMover({
     setTarget(s);
     setCommentaire("");
     setRaison(raisonAutoPour(s.code) ?? "");
+    setDateSign(aujourdhui());
   }
 
   // Base prospect = cycles 1 & 2 · Base client = cycle 3 uniquement. Un lead
@@ -70,7 +78,8 @@ export function StageMover({
     !pending &&
     !!target &&
     (!commentaireRequis || commentaire.trim() !== "") &&
-    (!raisonRequise || raison !== "");
+    (!raisonRequise || raison !== "") &&
+    (!signature || (!!dateSign && dateSign <= aujourdhui()));
 
   function confirmer() {
     if (!target) return;
@@ -83,7 +92,7 @@ export function StageMover({
       return;
     }
     start(async () => {
-      const r = await changerEtape(leadId, target.id, commentaire, raison || null);
+      const r = await changerEtape(leadId, target.id, commentaire, raison || null, signature ? dateSign : null);
       if (r.ok) {
         if (r.avertissement)
           toast.warning(`Déplacé en « ${target.nom} »`, { description: r.avertissement, duration: 10000 });
@@ -175,6 +184,18 @@ export function StageMover({
                   </option>
                 ))}
               </select>
+            </label>
+          ) : null}
+          {signature ? (
+            <label className="block text-xs text-muted-foreground">
+              Date de signature <span className="text-red-600">*</span>
+              <input
+                type="date"
+                value={dateSign}
+                max={aujourdhui()}
+                onChange={(e) => setDateSign(e.target.value)}
+                className="mt-1 h-9 w-full rounded-md border border-border bg-white px-2 text-sm text-foreground outline-none focus:border-primary"
+              />
             </label>
           ) : null}
           {sansSaisie ? null : (

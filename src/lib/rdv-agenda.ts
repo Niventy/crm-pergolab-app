@@ -31,7 +31,8 @@ export async function syncRdvAgenda(leadId: string): Promise<{ synced: boolean }
 
     if (lead.rdvDate) {
       const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
-      const summary = `RDV ${lead.nom} — Pergolab`;
+      const appel = lead.rdvType === "telephone";
+      const summary = appel ? `Appel ${lead.nom} — Pergolab` : `RDV ${lead.nom} — Pergolab`;
       const description = [
         lead.typeProjet ? `Projet : ${lead.typeProjet}` : null,
         lead.telephone ? `Tél : ${lead.telephone}` : null,
@@ -39,8 +40,9 @@ export async function syncRdvAgenda(leadId: string): Promise<{ synced: boolean }
       ]
         .filter(Boolean)
         .join("\n");
-      const location =
-        lead.adressePose ??
+      const location = appel
+        ? undefined
+        : lead.adressePose ??
         [lead.adresse, [lead.codePostal, lead.ville].filter(Boolean).join(" ")]
           .filter(Boolean)
           .join(", ") ??

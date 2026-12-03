@@ -8,7 +8,7 @@ import { normaliserCodePostal } from "@/lib/departements";
 import { currentUserId } from "@/lib/current-user";
 import { notifier } from "@/lib/notifications";
 import { accepterDevis, autoAccepterDevisSiUnique, recalculerMontantsSignes } from "@/lib/devis-accepte";
-import { commentaireRequisPour, raisonAutoPour, statutPourStage, STAGE, type StageCode } from "@/lib/pipeline";
+import { commentaireRequisPour, dateSignatureValide, raisonAutoPour, statutPourStage, STAGE, type StageCode } from "@/lib/pipeline";
 import { etapeEffective, libelleDeplacement, stageParCode } from "@/lib/pipeline-server";
 import { avertissementSchema } from "@/lib/chantier-validation-server";
 
@@ -181,6 +181,7 @@ export async function changerEtape(
   stageId: string,
   commentaire: string,
   raison?: string | null,
+  dateSignature?: string | null,
 ) {
   const userId = await currentUserId();
   const [demandee] = await db
@@ -213,7 +214,10 @@ export async function changerEtape(
       stageId: stage.id,
       statut,
       ...(statut === "gagnee"
-        ? { dateSignature: sql`COALESCE(${leads.dateSignature}, CURRENT_DATE)` }
+        ? {
+            // Date RÉELLE saisie à la signature, sinon celle déjà connue, sinon aujourd'hui.
+            dateSignature: dateSignatureValide(dateSignature) ?? sql`COALESCE(${leads.dateSignature}, CURRENT_DATE)`,
+          }
         : {}),
       ...(statut === "perdue" && r ? { raisonPerte: r } : {}),
       updatedAt: new Date(),

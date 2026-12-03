@@ -18,6 +18,7 @@ import {
   humanise,
   ymParis,
   moisLabelFr,
+  rdvTypeLabel,
 } from "@/lib/format";
 import type { Lead, Stage, Profile } from "@/db/schema";
 
@@ -604,7 +605,7 @@ export function ListeTable({
                     {lead.rdvDate ? (
                       <span className="text-blue-700">
                         {formatDateCourte(lead.rdvDate)}
-                        {lead.rdvType ? ` · ${lead.rdvType}` : ""}
+                        {lead.rdvType ? ` · ${rdvTypeLabel(lead.rdvType)}` : ""}
                       </span>
                     ) : (
                       "—"

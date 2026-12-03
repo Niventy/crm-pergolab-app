@@ -16,7 +16,7 @@ import {
 import { db } from "@/db";
 import { taches, leads as leadsTable } from "@/db/schema";
 import { cn } from "@/lib/utils";
-import { formatDateCourte, formatEuros, tempsRelatif, todayParis } from "@/lib/format";
+import { formatDateCourte, formatEuros, rdvTypeLabel, tempsRelatif, todayParis } from "@/lib/format";
 import { currentUserId } from "@/lib/current-user";
 import { STAGE } from "@/lib/pipeline";
 import { TodoList } from "./todo-list";
@@ -89,7 +89,7 @@ export default async function EmploiDuTempsPage() {
         sousTitre:
           l.rdvStatut === "a_reprogrammer" || code === STAGE.RDV_TEL_A_REPROGRAMMER
             ? "RDV à reprogrammer · proposer un nouveau créneau"
-            : `RDV aujourd'hui${l.rdvType ? ` · ${l.rdvType}` : ""}`,
+            : `RDV aujourd'hui${l.rdvHeure ? ` à ${l.rdvHeure}` : ""}${l.rdvType ? ` · ${rdvTypeLabel(l.rdvType)}` : ""}`,
       });
     } else if (l.nextRelanceDate && l.nextRelanceDate <= today) {
       b.relance.push({

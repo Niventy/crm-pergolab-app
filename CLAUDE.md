@@ -64,7 +64,7 @@ Google Calendar en OAuth (refresh token par ADV) · Vercel.
 
 ## Pipeline (table `stages`, cycle + code)
 CYCLE 1 Prospection : À traiter (`a_traiter`) · Pas de réponse · Rappeler · RDV
-Téléphonique · RDV téléphonique à reprogrammer (`rdv_tel_a_reprogrammer`, appel prévu manqué : bouton
+Téléphonique (`rdv_telephonique` : « RDV fixé » type **Téléphone** sur la fiche = `rdv_type` `telephone` + date / heure → grande pilule en tête de carte Kanban, bleue / verte aujourd'hui / rouge en retard, sinon « Appel à planifier » + créneau Meta ; colonnes RDV Téléphonique et Rendez-vous triées par date de RDV) · RDV téléphonique à reprogrammer (`rdv_tel_a_reprogrammer`, appel prévu manqué : bouton
 « RDV à reprogrammer » depuis RDV Téléphonique y déplace la fiche ; file RDV du Planning ; sans commentaire
 obligatoire) · Devis à envoyer · Projet à venir (`projet_a_venir`, projet plus tard : hors
 file « sommeil » du Planning, remonte via sa relance) · Hors Zone KO (perdue) · Non qualifié KO (perdue).
@@ -73,6 +73,8 @@ CYCLE 2 Devis & closing : Rendez-vous · Devis envoyé (`devis_envoye`) · Sign�
 CYCLE 3 Chantier (fiche = CLIENT, statut gagnée) : À métrer (`a_metrer`) · Métré
 réalisé · Commande fournisseur · En livraison · Pose planifiée · Posée · SAV ·
 Annulée (`annulee`, perdue — commande annulée après signature).
+Passage en « Signée » (Kanban, rail de la fiche) ⇒ la DATE RÉELLE de signature est demandée (défaut aujourd'hui,
+pas dans le futur, `dateSignatureValide`) : elle range le CA dans le bon mois (avant : date du jour d'office).
 Étape perdue ⇒ raison de perte obligatoire (`leads.raison_perte`), SAUF : Hors Zone KO = aucune
 saisie (dépôt direct, raison `non_qualifie` d'office) ; Non qualifié KO = raison pré-remplie,
 commentaire facultatif (`KO_SANS_SAISIE`, `raisonAutoPour`, `commentaireRequisPour`, pipeline.ts).

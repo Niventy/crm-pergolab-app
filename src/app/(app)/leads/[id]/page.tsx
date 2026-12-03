@@ -577,6 +577,7 @@ export default async function LeadPage({
                   <ActionsRapides
                     leadId={lead.id}
                     rdv={{ date: lead.rdvDate, heure: lead.rdvHeure, type: lead.rdvType, statut: lead.rdvStatut }}
+                    prospection={cycle === 1}
                   />
                 ) : null}
                 <details className="group rounded-lg border border-border bg-muted/30 px-3 py-2">

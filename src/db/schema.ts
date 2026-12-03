@@ -21,7 +21,7 @@ export const leadStatutEnum = pgEnum("lead_statut", [
   "perdue",
 ]);
 
-export const rdvTypeEnum = pgEnum("rdv_type", ["physique", "visio"]);
+export const rdvTypeEnum = pgEnum("rdv_type", ["physique", "visio", "telephone"]);
 
 export const rdvStatutEnum = pgEnum("rdv_statut", [
   "prevu",

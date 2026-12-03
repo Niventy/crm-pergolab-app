@@ -1,0 +1,1 @@
+ALTER TYPE "public"."rdv_type" ADD VALUE 'telephone';

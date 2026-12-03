@@ -17,7 +17,7 @@ import {
 } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import { toast } from "sonner";
-import { MapPin, Clock, Crosshair, X } from "lucide-react";
+import { MapPin, Clock, Crosshair, X, Phone } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   Select,
@@ -32,9 +32,10 @@ import {
   tempsRelatif,
   initiales,
   humanise,
+  rdvTypeLabel,
 } from "@/lib/format";
 import type { Stage, Lead, Profile } from "@/db/schema";
-import { KO_SANS_SAISIE, raisonAutoPour, statutPourStage, RAISONS_PERTE } from "@/lib/pipeline";
+import { KO_SANS_SAISIE, raisonAutoPour, statutPourStage, RAISONS_PERTE, STAGE } from "@/lib/pipeline";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ajouterCommentaireEtape } from "@/app/(app)/leads/[id]/actions";
@@ -86,9 +87,72 @@ function Assignation({ profil }: { profil: Profile | null }) {
 // d'éviter d'ouvrir la fiche juste après avoir déposé une carte.
 let lastDragEnd = 0;
 
+// Date du jour « YYYY-MM-DD » à Paris.
+const aujourdhui = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
+
+// Colonnes dont les cartes sont rangées par date de RDV (la plus proche en haut).
+const ETAPES_RDV: (string | null)[] = [STAGE.RDV_TEL, STAGE.RENDEZ_VOUS];
+
+// Clé de tri : RDV daté d'abord (date puis heure ; journée entière en tête du
+// jour), puis les fiches sans date, dans l'ordre reçu (plus récentes d'abord).
+function cleRdv(l: LeadWithRel): string {
+  return l.rdvDate ? `0${l.rdvDate}${l.rdvHeure ?? ""}` : "1";
+}
+
+// Pilule du RDV téléphonique, en tête de carte : la date doit sauter aux yeux.
+// Bleu = à venir · vert foncé = aujourd'hui · rouge = date passée (à traiter).
+function PiluleAppel({ lead }: { lead: LeadWithRel }) {
+  if (!lead.rdvDate) {
+    const creneau = humanise(lead.dateSouhaiteeAppel);
+    return (
+      <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-dashed border-amber-400 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800">
+        <Phone className="size-3.5 shrink-0" aria-hidden />
+        <span className="truncate">Appel à planifier{creneau ? ` · ${creneau}` : ""}</span>
+      </div>
+    );
+  }
+  const today = aujourdhui();
+  const [y, m, d] = today.split("-").map(Number);
+  const demain = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  const jour =
+    lead.rdvDate === today
+      ? "Aujourd'hui"
+      : lead.rdvDate === demain
+        ? "Demain"
+        : `${new Date(`${lead.rdvDate}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "short" })} ${formatDateCourte(lead.rdvDate)}`;
+  const passe = lead.rdvDate < today;
+  return (
+    <div
+      className={cn(
+        "mb-2 flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-bold text-white shadow-sm",
+        passe ? "bg-red-600" : lead.rdvDate === today ? "bg-emerald-600" : "bg-blue-600",
+      )}
+      title={passe ? "Date d'appel passée : appeler ou reprogrammer" : "RDV téléphonique"}
+    >
+      <Phone className="size-4 shrink-0" aria-hidden />
+      <span className="capitalize">{passe ? `En retard · ${formatDateCourte(lead.rdvDate)}` : jour}</span>
+      {lead.rdvHeure ? (
+        <span className="ml-auto rounded-md bg-white/20 px-1.5 tabular-nums">{lead.rdvHeure}</span>
+      ) : null}
+    </div>
+  );
+}
+
 // --- Carte (présentation) --------------------------------------------------
-function LeadCard({ lead, dragging }: { lead: LeadWithRel; dragging?: boolean }) {
+function LeadCard({
+  lead,
+  dragging,
+  rdvTel,
+}: {
+  lead: LeadWithRel;
+  dragging?: boolean;
+  /** Carte de la colonne « RDV Téléphonique » : date du RDV en grande pilule. */
+  rdvTel?: boolean;
+}) {
   const hasRelance = lead.relanceCount > 0 || !!lead.nextRelanceDate;
+  // En « RDV Téléphonique », le RDV est déjà en tête de carte.
+  const rdvEnBas = !!lead.rdvDate && !rdvTel;
 
   return (
     <div
@@ -99,6 +163,8 @@ function LeadCard({ lead, dragging }: { lead: LeadWithRel; dragging?: boolean })
           : "border-border shadow-none hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md",
       )}
     >
+      {rdvTel ? <PiluleAppel lead={lead} /> : null}
+
       {/* Nom — mis en avant */}
       <div className="text-[0.95rem] font-medium leading-tight text-foreground">
         {lead.nom}
@@ -124,7 +190,8 @@ function LeadCard({ lead, dragging }: { lead: LeadWithRel; dragging?: boolean })
             {humanise(lead.dimensions) || humanise(lead.typeProjet)}
           </div>
         ) : null}
-        {lead.dateSouhaiteeAppel ? (
+        {/* Créneau Meta : déjà dans la pilule « Appel à planifier » en RDV Téléphonique */}
+        {lead.dateSouhaiteeAppel && !(rdvTel && !lead.rdvDate) ? (
           <div className="text-xs text-muted-foreground">
             Appel souhaité : {humanise(lead.dateSouhaiteeAppel)}
           </div>
@@ -151,12 +218,13 @@ function LeadCard({ lead, dragging }: { lead: LeadWithRel; dragging?: boolean })
         </span>
       </div>
 
-      {(lead.rdvDate || hasRelance) && (
+      {(rdvEnBas || hasRelance) && (
         <div className="mt-2.5 flex flex-wrap gap-1.5">
-          {lead.rdvDate ? (
+          {rdvEnBas ? (
             <span className="rounded-md bg-blue-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
               RDV {formatDateCourte(lead.rdvDate)}
-              {lead.rdvType ? ` · ${lead.rdvType}` : ""}
+              {lead.rdvHeure ? ` ${lead.rdvHeure}` : ""}
+              {lead.rdvType ? ` · ${rdvTypeLabel(lead.rdvType)}` : ""}
             </span>
           ) : null}
           {hasRelance ? (
@@ -174,7 +242,7 @@ function LeadCard({ lead, dragging }: { lead: LeadWithRel; dragging?: boolean })
 }
 
 // --- Carte déplaçable ------------------------------------------------------
-function DraggableCard({ lead }: { lead: LeadWithRel }) {
+function DraggableCard({ lead, rdvTel }: { lead: LeadWithRel; rdvTel?: boolean }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({ id: lead.id });
 
@@ -198,7 +266,7 @@ function DraggableCard({ lead }: { lead: LeadWithRel }) {
         isDragging && "opacity-40",
       )}
     >
-      <LeadCard lead={lead} />
+      <LeadCard lead={lead} rdvTel={rdvTel} />
     </Link>
   );
 }
@@ -238,7 +306,7 @@ function Column({ stage, leads }: { stage: Stage; leads: LeadWithRel[] }) {
         )}
       >
         {leads.map((lead) => (
-          <DraggableCard key={lead.id} lead={lead} />
+          <DraggableCard key={lead.id} lead={lead} rdvTel={stage.code === STAGE.RDV_TEL} />
         ))}
       </div>
     </div>
@@ -250,6 +318,7 @@ function Column({ stage, leads }: { stage: Stage; leads: LeadWithRel[] }) {
 type Dialogue =
   | { kind: "perte"; lead: LeadWithRel; stage: Stage }
   | { kind: "commentaire"; lead: LeadWithRel; stage: Stage }
+  | { kind: "signature"; lead: LeadWithRel; stage: Stage }
   | null;
 
 // --- Board -----------------------------------------------------------------
@@ -277,6 +346,7 @@ export function KanbanBoard({
   const [cycle, setCycle] = useState<number>(1);
   const [focusStageId, setFocusStageId] = useState<string | null>(null);
   const [dialogue, setDialogue] = useState<Dialogue>(null);
+  const [dateSign, setDateSign] = useState("");
   const [raison, setRaison] = useState("");
   const [commentaire, setCommentaire] = useState("");
   const [pending, start] = useTransition();
@@ -308,6 +378,11 @@ export function KanbanBoard({
       if (lead.stageId && map.has(lead.stageId)) {
         map.get(lead.stageId)!.push(lead);
       }
+    }
+    // Colonnes de RDV : par date de RDV (tri stable → sans date, ordre conservé).
+    for (const stage of stages) {
+      if (ETAPES_RDV.includes(stage.code))
+        map.get(stage.id)!.sort((a, b) => cleRdv(a).localeCompare(cleRdv(b)));
     }
     return map;
   }, [stages, leads]);
@@ -391,20 +466,13 @@ export function KanbanBoard({
 
     const previous = leads;
 
-    // Étape « gagnée » (Signée) = signature : la fiche QUITTE le Kanban vente
-    // et devient un client (chantier démarré en « À métrer »).
+    // Étape « gagnée » (Signée) = signature : on demande la DATE RÉELLE de
+    // signature (elle range le CA dans le bon mois), puis la fiche QUITTE le
+    // Kanban vente et devient un client (chantier démarré en « À métrer »).
     if (targetStage.isGagnee) {
-      setLeads((curr) => curr.filter((l) => l.id !== leadId));
-      const res = await updateLeadStage(leadId, targetStageId);
-      if (res?.error) {
-        setLeads(previous);
-        toast.error("Signature impossible", { description: res.error });
-      } else {
-        toast.success(`« ${lead.nom} » signé → dans Clients`, {
-          description: "Chantier démarré en « À métrer » (espace Clients).",
-        });
-        router.refresh();
-      }
+      setDateSign(aujourdhui());
+      setCommentaire("");
+      setDialogue({ kind: "signature", lead, stage: targetStage });
       return;
     }
 
@@ -434,6 +502,21 @@ export function KanbanBoard({
     if (!dialogue) return;
     const { lead, stage } = dialogue;
     start(async () => {
+      if (dialogue.kind === "signature") {
+        const res = await updateLeadStage(lead.id, stage.id, { dateSignature: dateSign });
+        if (res?.error) {
+          toast.error("Signature impossible", { description: res.error });
+          return;
+        }
+        if (commentaire.trim()) await ajouterCommentaireEtape(lead.id, commentaire);
+        setLeads((curr) => curr.filter((l) => l.id !== lead.id));
+        toast.success(`« ${lead.nom} » signé → dans Clients`, {
+          description: "Chantier démarré en « À métrer » (espace Clients).",
+        });
+        setDialogue(null);
+        router.refresh();
+        return;
+      }
       if (dialogue.kind === "perte") {
         const r = await perdreLead(lead.id, stage.id, raison, commentaire);
         if (r.ok) {
@@ -509,7 +592,7 @@ export function KanbanBoard({
                     href={`/leads/${lead.id}`}
                     className="block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                   >
-                    <LeadCard lead={lead} />
+                    <LeadCard lead={lead} rdvTel={focusStage.code === STAGE.RDV_TEL} />
                   </Link>
                 ))}
               </div>
@@ -531,7 +614,11 @@ export function KanbanBoard({
       <DragOverlay>
         {activeLead ? (
           <div className="w-72">
-            <LeadCard lead={activeLead} dragging />
+            <LeadCard
+              lead={activeLead}
+              dragging
+              rdvTel={stages.find((s) => s.id === activeLead.stageId)?.code === STAGE.RDV_TEL}
+            />
           </div>
         ) : null}
       </DragOverlay>
@@ -542,18 +629,32 @@ export function KanbanBoard({
         titre={
           dialogue?.kind === "perte"
             ? `Passer « ${dialogue.lead.nom} » en ${dialogue.stage.nom} ?`
-            : `Commenter le déplacement de « ${dialogue?.lead.nom ?? ""} »`
+            : dialogue?.kind === "signature"
+              ? `« ${dialogue.lead.nom} » a signé ?`
+              : `Commenter le déplacement de « ${dialogue?.lead.nom ?? ""} »`
         }
         description={
           dialogue?.kind === "perte"
             ? "La fiche passe « perdue ». La raison alimente les statistiques de perte ; le commentaire est facultatif."
-            : `Vers « ${dialogue?.stage.nom ?? ""} ». Que s'est-il passé ? (visible dans l'activité de la fiche et le fil Commentaires)`
+            : dialogue?.kind === "signature"
+              ? "Indique la date RÉELLE de signature : c'est elle qui range le chiffre d'affaires dans le bon mois."
+              : `Vers « ${dialogue?.stage.nom ?? ""} ». Que s'est-il passé ? (visible dans l'activité de la fiche et le fil Commentaires)`
         }
-        confirmLabel={dialogue?.kind === "perte" ? "Confirmer la perte" : "Ajouter le commentaire"}
+        confirmLabel={
+          dialogue?.kind === "perte"
+            ? "Confirmer la perte"
+            : dialogue?.kind === "signature"
+              ? "Confirmer la signature"
+              : "Ajouter le commentaire"
+        }
         danger={dialogue?.kind === "perte"}
         pending={pending}
         confirmDisabled={
-          dialogue?.kind === "perte" ? !raison : !commentaire.trim()
+          dialogue?.kind === "perte"
+            ? !raison
+            : dialogue?.kind === "signature"
+              ? !dateSign || dateSign > aujourdhui()
+              : !commentaire.trim()
         }
         onConfirm={confirmerDialogue}
         onCancel={() => !pending && setDialogue(null)}
@@ -574,13 +675,26 @@ export function KanbanBoard({
               ))}
             </select>
           ) : null}
+          {dialogue?.kind === "signature" ? (
+            <label className="block text-xs text-muted-foreground">
+              Date de signature <span className="text-red-600">*</span>
+              <input
+                type="date"
+                value={dateSign}
+                max={aujourdhui()}
+                onChange={(e) => setDateSign(e.target.value)}
+                autoFocus
+                className="mt-1 h-9 w-full rounded-md border border-border bg-white px-2 text-sm text-foreground outline-none focus:border-primary"
+              />
+            </label>
+          ) : null}
           <textarea
             value={commentaire}
             onChange={(e) => setCommentaire(e.target.value)}
             rows={3}
             autoFocus={dialogue?.kind === "commentaire"}
             placeholder={
-              dialogue?.kind === "perte"
+              dialogue?.kind === "perte" || dialogue?.kind === "signature"
                 ? "Commentaire (facultatif)…"
                 : "ex. RDV fixé jeudi 14h, devis à 18k…"
             }

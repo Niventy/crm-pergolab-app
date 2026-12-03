@@ -155,3 +155,9 @@ export function initiales(nom: string | null | undefined): string {
     .map((p) => p[0]?.toUpperCase() ?? "")
     .join("");
 }
+
+// Libellé d'un type de RDV (enum `rdv_type`) : « physique », « visio », « téléphone ».
+export function rdvTypeLabel(type: string | null | undefined): string {
+  if (!type) return "";
+  return type === "telephone" ? "téléphone" : type;
+}

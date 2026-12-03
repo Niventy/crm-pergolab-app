@@ -83,16 +83,19 @@ export async function pasDeReponse(leadId: string, relanceDate: string | null) {
 
 // RDV fixé (ou modifié) : date / heure / type → fiche à jour, étape « Rendez-vous »
 // (jamais en arrière), évènement Google Agenda créé ou mis à jour (client invité).
+// Type « telephone » = appel planifié : étape « RDV Téléphonique » (jamais en
+// arrière) ; sa date s'affiche en pilule sur la carte du Kanban.
 export async function fixerRdv(
   leadId: string,
-  data: { date: string; heure?: string | null; type: "physique" | "visio" },
+  data: { date: string; heure?: string | null; type: "physique" | "visio" | "telephone" },
 ) {
   const userId = await currentUserId();
   if (!DATE_RE.test(data.date)) return { ok: false as const, error: "Date invalide." };
   const heure = data.heure?.trim() || null;
   if (heure && !/^\d{2}:\d{2}$/.test(heure))
     return { ok: false as const, error: "Heure invalide (HH:MM)." };
-  const type = data.type === "visio" ? "visio" : "physique";
+  const type = data.type === "visio" || data.type === "telephone" ? data.type : "physique";
+  const appel = type === "telephone";
 
   await db
     .update(leads)
@@ -110,9 +113,24 @@ export async function fixerRdv(
     leadId,
     userId,
     type: "rdv",
-    contenu: `RDV fixé le ${formatDate(data.date)}${heure ? ` à ${heure}` : ""} (${type})`,
+    contenu: appel
+      ? `RDV téléphonique fixé le ${formatDate(data.date)}${heure ? ` à ${heure}` : ""}`
+      : `RDV fixé le ${formatDate(data.date)}${heure ? ` à ${heure}` : ""} (${type})`,
   });
-  await deplacer(leadId, STAGE.RENDEZ_VOUS, userId, { seulementEnAvant: true, motif: "RDV fixé" });
+  // Nouveau créneau d'appel pour un RDV manqué : retour de « RDV téléphonique à
+  // reprogrammer » vers « RDV Téléphonique » (seul recul autorisé).
+  const [actuelle] = appel
+    ? await db
+        .select({ code: stages.code })
+        .from(leads)
+        .leftJoin(stages, eq(stages.id, leads.stageId))
+        .where(eq(leads.id, leadId))
+        .limit(1)
+    : [];
+  await deplacer(leadId, appel ? STAGE.RDV_TEL : STAGE.RENDEZ_VOUS, userId, {
+    seulementEnAvant: actuelle?.code !== STAGE.RDV_TEL_A_REPROGRAMMER,
+    motif: appel ? "RDV téléphonique fixé" : "RDV fixé",
+  });
   const agenda = await syncRdvAgenda(leadId);
   revalider(leadId);
   return { ok: true as const, error: null, agenda: agenda.synced };

@@ -16,7 +16,7 @@ import {
   Ban,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { formatDate, formatEurosCents, formatTelephone, humanise, telHref, tempsRelatif } from "@/lib/format";
+import { formatDate, formatEurosCents, formatTelephone, humanise, rdvTypeLabel, telHref, tempsRelatif } from "@/lib/format";
 import { departementDe } from "@/lib/departements";
 import { PHASE_META, type Phase } from "@/app/(app)/clients/phases-meta";
 import { AssignSelect } from "./assign-select";
@@ -281,7 +281,7 @@ function BandeauProspection({
             <>
               {formatDate(p.rdv.date)}
               {p.rdv.heure ? ` à ${p.rdv.heure}` : ""}
-              {p.rdv.type ? ` · ${p.rdv.type}` : ""}
+              {p.rdv.type ? ` · ${rdvTypeLabel(p.rdv.type)}` : ""}
               {p.rdv.statut === "honore" ? (
                 <span className="ml-1.5 rounded bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-teal-700">honoré</span>
               ) : p.rdv.statut === "a_reprogrammer" ? (

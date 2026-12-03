@@ -202,6 +202,7 @@ export function EditForm({
             { value: NONE, label: "—" },
             { value: "physique", label: "physique" },
             { value: "visio", label: "visio" },
+            { value: "telephone", label: "téléphone" },
           ]}
         />
         <FieldSelect

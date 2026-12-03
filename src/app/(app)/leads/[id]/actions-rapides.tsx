@@ -21,6 +21,12 @@ import { logActivite } from "./actions";
 import { pasDeReponse, fixerRdv, rdvAReprogrammer, devisAEnvoyer } from "./prospect-actions";
 
 type Panel = "pas_de_reponse" | "rdv" | "relance" | "reprog" | null;
+type RdvType = "telephone" | "physique" | "visio";
+const RDV_TYPES: { value: RdvType; label: string }[] = [
+  { value: "telephone", label: "Téléphone" },
+  { value: "physique", label: "Physique" },
+  { value: "visio", label: "Visio" },
+];
 
 const plusJours = (n: number) => ymdParis(new Date(Date.now() + n * 86400000));
 
@@ -30,10 +36,13 @@ const plusJours = (n: number) => ymdParis(new Date(Date.now() + n * 86400000));
 export function ActionsRapides({
   leadId,
   rdv,
+  prospection = false,
   onEmail,
 }: {
   leadId: string;
   rdv: { date: string | null; heure: string | null; type: string | null; statut: string | null };
+  /** Fiche en prospection (cycle 1) : le RDV proposé par défaut est téléphonique. */
+  prospection?: boolean;
   /** Ouvre le composeur d'email (géré par le parent). */
   onEmail?: () => void;
 }) {
@@ -43,8 +52,12 @@ export function ActionsRapides({
   const [relance, setRelance] = useState(plusJours(2));
   const [rdvDate, setRdvDate] = useState(rdv.date ?? plusJours(3));
   const [rdvHeure, setRdvHeure] = useState(rdv.heure ?? "");
-  const [rdvType, setRdvType] = useState<"physique" | "visio">(
-    rdv.type === "visio" ? "visio" : "physique",
+  const [rdvType, setRdvType] = useState<RdvType>(
+    rdv.type === "visio" || rdv.type === "physique" || rdv.type === "telephone"
+      ? rdv.type
+      : prospection
+        ? "telephone"
+        : "physique",
   );
   const [motif, setMotif] = useState("");
 
@@ -195,7 +208,9 @@ export function ActionsRapides({
                   toast.message("RDV enregistré", { description: "Agenda Google non synchronisé (compte / scope absent)." });
                 return r;
               },
-              "RDV fixé — invitation envoyée au client",
+              rdvType === "telephone"
+                ? "RDV téléphonique fixé — visible sur le Kanban"
+                : "RDV fixé — invitation envoyée au client",
             )
           }
           pending={pending}
@@ -217,22 +232,24 @@ export function ActionsRapides({
               title="Heure (vide = journée entière)"
             />
             <div className="inline-flex rounded-md border border-border bg-white p-0.5 text-xs">
-              {(["physique", "visio"] as const).map((t) => (
+              {RDV_TYPES.map((t) => (
                 <button
-                  key={t}
+                  key={t.value}
                   type="button"
-                  onClick={() => setRdvType(t)}
+                  onClick={() => setRdvType(t.value)}
                   className={cn(
                     "rounded px-2.5 py-1 font-medium",
-                    rdvType === t ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+                    rdvType === t.value ? "bg-primary text-primary-foreground" : "text-muted-foreground",
                   )}
                 >
-                  {t === "physique" ? "Physique" : "Visio"}
+                  {t.label}
                 </button>
               ))}
             </div>
             <span className="text-[11px] text-muted-foreground">
-              → étape « Rendez-vous » + Google Agenda (client invité)
+              {rdvType === "telephone"
+                ? "→ étape « RDV Téléphonique » + Google Agenda (client invité)"
+                : "→ étape « Rendez-vous » + Google Agenda (client invité)"}
             </span>
           </div>
         </Panneau>

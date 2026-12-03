@@ -80,6 +80,15 @@ export const STAGE_CODE_PAR_NOM: Record<string, StageCode> = {
 // Les leads K.O depuis plus de DELAI_KO_JOURS (leads.perdu_at, tenu par trigger)
 // sont masqués de la recherche ⌘K et de la Liste (bouton pour les réafficher).
 export const DELAI_KO_JOURS = 90;
+
+// Date de signature saisie au passage en « Signée » (YYYY-MM-DD, pas dans le
+// futur, pas avant 2020) ; null = invalide → on garde la date existante / du jour.
+export const dateSignatureValide = (d: string | null | undefined): string | null => {
+  if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
+  const t = new Date(`${d}T12:00:00Z`).getTime();
+  if (Number.isNaN(t) || d < "2020-01-01" || t > Date.now() + 86_400_000) return null;
+  return d;
+};
 export const estKoAncien = (l: { statut: string; perduAt: Date | string | null }, maintenant: number): boolean =>
   l.statut === "perdue" &&
   !!l.perduAt &&

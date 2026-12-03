@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { leads, stages, echanges } from "@/db/schema";
 import { currentUserId } from "@/lib/current-user";
 import { autoAccepterDevisSiUnique } from "@/lib/devis-accepte";
-import { statutPourStage } from "@/lib/pipeline";
+import { dateSignatureValide, statutPourStage } from "@/lib/pipeline";
 import { etapeEffective, libelleDeplacement } from "@/lib/pipeline-server";
 import { changerEtape } from "@/app/(app)/leads/[id]/actions";
 import { avertissementSchema } from "@/lib/chantier-validation-server";
@@ -16,7 +16,7 @@ import { signalerSignatureOs } from "@/lib/niventy-os";
 // selon les drapeaux de l'étape cible, et journalise le déplacement dans
 // l'activité (comme le rail de la fiche, mais sans commentaire).
 // Dépôt sur « Signée » ⇒ la fiche démarre le chantier (1ʳᵉ étape du cycle 3).
-export async function updateLeadStage(leadId: string, stageId: string) {
+export async function updateLeadStage(leadId: string, stageId: string, opts: { dateSignature?: string | null } = {}) {
   const [demandee] = await db
     .select()
     .from(stages)
@@ -46,7 +46,10 @@ export async function updateLeadStage(leadId: string, stageId: string) {
       stageId: stage.id,
       statut,
       ...(statut === "gagnee"
-        ? { dateSignature: sql`COALESCE(${leads.dateSignature}, CURRENT_DATE)` }
+        ? {
+            // Date RÉELLE saisie à la signature, sinon celle déjà connue, sinon aujourd'hui.
+            dateSignature: dateSignatureValide(opts.dateSignature) ?? sql`COALESCE(${leads.dateSignature}, CURRENT_DATE)`,
+          }
         : {}),
       updatedAt: new Date(),
       updatedBy: userId,
