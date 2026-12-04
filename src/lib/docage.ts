@@ -240,7 +240,7 @@ export async function creerWebhook(url: string, nom = "CRM Pergolab — statut d
       Description: "Signature du schéma de production",
       EntityTypeName: "Transaction",
       Action: "20",
-      TransactionStatusTarget: "-100",
+      TransactionGlobalStatusTarget: "-100",
     }),
   });
 }

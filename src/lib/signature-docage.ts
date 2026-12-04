@@ -59,6 +59,13 @@ export function mobileFr(tel: string | null | undefined): string | null {
   return /^[67]\d{8}$/.test(d) ? `+33${d}` : null;
 }
 
+/** Docage exige prénom ET nom : « Jean Dupont » → Jean / Dupont ; un seul mot → les deux. */
+export function prenomNom(complet: string): { prenom: string; nom: string } {
+  const mots = complet.replace(/\(.*?\)/g, " ").trim().split(/\s+/).filter(Boolean);
+  if (mots.length <= 1) return { prenom: mots[0] ?? complet.trim(), nom: mots[0] ?? complet.trim() };
+  return { prenom: mots[0], nom: mots.slice(1).join(" ") };
+}
+
 async function telechargerStockage(sb: SupabaseClient, chemin: string): Promise<Uint8Array | null> {
   const { data, error } = await sb.storage.from(BUCKET_DOCUMENTS).download(chemin);
   if (error || !data) return null;
@@ -144,7 +151,7 @@ export async function envoyerEnSignature(
       nom: `Schéma de production — ${lead.nom} — réf. ${reference}`,
       pdf: bytes,
       nomFichier: `schema-production-${reference}.pdf`,
-      signataire: { email: lead.email, nom: lead.nom, mobile },
+      signataire: { email: lead.email, ...prenomNom(lead.nom), mobile },
       modeCode: mobile ? "sms" : "email",
       page: "TXT",
       coordonnees: "0, 0, 170, 70",
