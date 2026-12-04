@@ -248,6 +248,8 @@ recherche ⌘K et de la Liste (bouton « afficher »).
   Docage à chaque visite tant que c'est en cours (`RafraichirAuto`). Seul le code SMS / email vient encore de Docage.
   Fiche : « Envoyer au client pour signature » (fenêtre + documents), « Renvoyer l'email », « Voir comme le client ».
   Sans boîte Gmail de l'ADV : ancien mode (invitation Docage personnalisée). `parcoursComplet` = GET `/Transactions/{id}`.
+  Code SMS REFUSÉ par Docage tant que l'organisation est « hors production » (compte démo) → repli automatique sur le
+  code par email, brouillon refusé annulé ; canal retenu dans `docage_code_par` (0058) ; erreur Docage lisible au toast.
   Avec Docage : plus de Drive ni d'email « presque validé » ; l'email ADV après validation client dit « déposer le schéma
   du fabricant puis Envoyer en signature ». Les emails au client partent de DOCAGE (compte email de la conseillère
   connecté dans Docage, modèle d'invitation Pergolab), pas du CRM. `DOCAGE_TEST=1` = parcours sans crédit ni valeur

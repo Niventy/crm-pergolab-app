@@ -730,6 +730,7 @@ export default async function LeadPage({
                   statut: validation?.docageStatut ?? null,
                   envoyeLe: validation?.docageEnvoyeAt?.toISOString() ?? null,
                   integre: !!validation?.docageMemberId,
+                  codePar: validation?.docageCodePar ?? null,
                   integrePossible: gmailPourSignature,
                   espaceLien: accesEspace ? `/espace/${accesEspace.jeton}` : null,
                   documents: lead.documents

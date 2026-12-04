@@ -540,6 +540,9 @@ export const validationsChantier = pgTable("validations_chantier", {
   // Signataire Docage (relu chez Docage) : présent = signature INTÉGRÉE dans
   // l'espace client (iframe, aucun email Docage) ; absent = invitation Docage.
   docageMemberId: text("docage_member_id"),
+  // Canal du code de signature réellement utilisé : "sms" | "email" (Docage refuse
+  // le SMS tant que l'organisation n'est pas en production → repli email).
+  docageCodePar: text("docage_code_par"),
   docageStatut: text("docage_statut"),
   docageEnvoyeAt: timestamp("docage_envoye_at", { withTimezone: true }),
   docageEnvoyePar: uuid("docage_envoye_par").references(() => profiles.id, { onDelete: "set null" }),

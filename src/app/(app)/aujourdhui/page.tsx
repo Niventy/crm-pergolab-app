@@ -69,6 +69,7 @@ export default async function AujourdhuiPage() {
 
   const b: Record<string, BLead[]> = {
     rdv: [],
+    reprogrammer: [],
     relance: [],
     rappel: [],
     devisEnvoyer: [],
@@ -84,15 +85,15 @@ export default async function AujourdhuiPage() {
     const ageH = (now - new Date(l.updatedAt).getTime()) / H;
     const rdvDuJour = l.rdvDate === today && l.rdvStatut !== "honore";
 
-    if (l.rdvStatut === "a_reprogrammer" || rdvDuJour || code === STAGE.RDV_TEL_A_REPROGRAMMER) {
+    if (rdvDuJour && l.rdvStatut !== "a_reprogrammer") {
       b.rdv.push({
         id: l.id,
         nom: l.nom,
-        sousTitre:
-          l.rdvStatut === "a_reprogrammer" || code === STAGE.RDV_TEL_A_REPROGRAMMER
-            ? "RDV à reprogrammer · proposer un nouveau créneau"
-            : `RDV aujourd'hui${l.rdvHeure ? ` à ${l.rdvHeure}` : ""}${l.rdvType ? ` · ${rdvTypeLabel(l.rdvType)}` : ""}`,
+        sousTitre: `RDV aujourd'hui${l.rdvHeure ? ` à ${l.rdvHeure}` : ""}${l.rdvType ? ` · ${rdvTypeLabel(l.rdvType)}` : ""}`,
       });
+    } else if (l.rdvStatut === "a_reprogrammer" || code === STAGE.RDV_TEL_A_REPROGRAMMER) {
+      // Appel manqué : à rappeler pour fixer un nouveau créneau (pas un RDV du jour).
+      b.reprogrammer.push({ id: l.id, nom: l.nom, sousTitre: "Proposer un nouveau créneau" });
     } else if (l.nextRelanceDate && l.nextRelanceDate <= today) {
       b.relance.push({
         id: l.id,
@@ -138,6 +139,7 @@ export default async function AujourdhuiPage() {
 
   const SECTIONS = [
     { key: "rdv", titre: "RDV du jour", Icon: CalendarClock, accent: "text-blue-700", list: b.rdv },
+    { key: "reprogrammer", titre: "RDV à reprogrammer", Icon: CalendarClock, accent: "text-amber-700", list: b.reprogrammer },
     { key: "relance", titre: "Relances du jour", Icon: RefreshCw, accent: "text-orange-600", list: b.relance },
     { key: "rappel", titre: "Rappels", Icon: PhoneCall, accent: "text-primary", list: b.rappel },
     { key: "devisEnvoyer", titre: "Devis à envoyer", Icon: FilePen, accent: "text-foreground", list: b.devisEnvoyer },

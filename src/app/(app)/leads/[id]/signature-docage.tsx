@@ -25,6 +25,7 @@ export type SignatureDocageDTO = {
   statut: string | null; // en_cours | signe | refuse | expire | annule | erreur
   envoyeLe: string | null;
   integre: boolean; // signature en cours DANS l'espace client (iframe, email Pergolab)
+  codePar: string | null; // canal du code réellement utilisé (sms | email)
   integrePossible: boolean; // une boîte Gmail d'envoi est connectée → mode intégré
   espaceLien: string | null; // /espace/<jeton> (aperçu comme le client)
   documents: { id: string; nom: string; partage: string }[]; // joignables à l'envoi
@@ -115,7 +116,16 @@ export function EnvoiSignatureDocage({
   // Documents déjà partagés : cochés d'office (ils seront rappelés dans l'email).
   const [joints, setJoints] = useState<string[]>(() => signature.documents.filter((d) => d.partage === "client").map((d) => d.id));
   const enCours = signature.statut === "en_cours";
-  const canal = clientMobile ? `SMS (${clientMobile})` : "email";
+  // En cours : canal réellement retenu (Docage refuse le SMS hors production) ;
+  // avant l'envoi : SMS si mobile (repli email automatique si Docage le refuse).
+  const canal =
+    enCours && signature.codePar
+      ? signature.codePar === "sms" && clientMobile
+        ? `SMS (${clientMobile})`
+        : "email"
+      : clientMobile
+        ? `SMS (${clientMobile})`
+        : "email";
 
   const agir = (fn: () => Promise<{ ok: boolean; error?: string | null; message?: string; statut?: string }>, ok: string) =>
     start(async () => {

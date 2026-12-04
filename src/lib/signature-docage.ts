@@ -185,13 +185,15 @@ export async function envoyerEnSignature(
 
   let ids;
   let memberId: string | null = null;
-  try {
-    ids = await creerParcoursSignature({
+  // Code par SMS si mobile ; Docage le refuse hors production → on refait par email.
+  let codePar: "sms" | "email" = mobile ? "sms" : "email";
+  const creer = (par: "sms" | "email") =>
+    creerParcoursSignature({
       nom: `Schéma de production — ${lead.nom} — réf. ${reference}`,
       pdf: bytes,
       nomFichier: `schema-production-${reference}.pdf`,
-      signataire: { email: lead.email, ...prenomNom(lead.nom), mobile },
-      modeCode: mobile ? "sms" : "email",
+      signataire: { email: lead.email!, ...prenomNom(lead.nom), mobile: par === "sms" ? mobile : null },
+      modeCode: par,
       page: "TXT",
       coordonnees: "0, 0, 170, 70",
       test: docageModeTest(),
@@ -202,13 +204,28 @@ export async function envoyerEnSignature(
             // Docage remplace {{TransactionMember_Status}} par Signed / Refused.
             integre: { retourUrl: `${opts.origin}/espace/signature-retour?v=${courante.id}&statut={{TransactionMember_Status}}` },
           }
-        : { email: emailInvitation(prenomNom(lead.nom).prenom, mobile ? "SMS" : "email") }),
+        : { email: emailInvitation(prenomNom(lead.nom).prenom, par === "sms" ? "SMS" : "email") }),
     });
+  try {
+    try {
+      ids = await creer(codePar);
+    } catch (e) {
+      if (codePar === "sms" && e instanceof DocageError && /SMS/i.test(e.corps ?? "")) {
+        const brouillon = /\(([0-9a-f-]{36})\)/i.exec(e.corps ?? "")?.[1];
+        if (brouillon) await annulerParcours(brouillon).catch(() => undefined);
+        codePar = "email";
+        ids = await creer(codePar);
+      } else throw e;
+    }
     // Docage remplace l'identifiant du signataire : on relit le vrai (requis pour l'iframe).
     if (integre) memberId = await membreSignataire(ids.transactionId);
   } catch (e) {
     console.error("[signature-docage] création", e instanceof DocageError ? `${e.message} ${e.corps}` : e);
-    return ko(`Docage a refusé l'envoi${e instanceof DocageError ? ` (${e.status})` : ""}. Réessayez ou joignez le PDF signé à la main.`);
+    // Docage garde un BROUILLON du parcours refusé : on l'annule pour ne rien laisser traîner.
+    const brouillon = e instanceof DocageError ? /\(([0-9a-f-]{36})\)/i.exec(e.corps ?? "")?.[1] : undefined;
+    if (brouillon) await annulerParcours(brouillon).catch(() => undefined);
+    const detail = e instanceof DocageError ? messageDocage(e.corps) : null;
+    return ko(`Docage a refusé l'envoi${detail ? ` : ${detail}` : e instanceof DocageError ? ` (${e.status})` : ""}.`);
   }
   if (integre && !memberId) {
     // Sans signataire, la page de signature ne peut pas s'afficher : on annule proprement.
@@ -223,6 +240,7 @@ export async function envoyerEnSignature(
       docageTransactionId: ids.transactionId,
       docageFileId: ids.fileId,
       docageMemberId: memberId,
+      docageCodePar: codePar,
       docageStatut: "en_cours",
       docageEnvoyeAt: new Date(),
       docageEnvoyePar: acteur.id,
@@ -238,7 +256,7 @@ export async function envoyerEnSignature(
     type: "espace_client",
     contenu: `Schéma de production envoyé en signature électronique (Docage${docageModeTest() ? ", mode TEST" : ""}${
       integre ? ", signature dans l'espace client" : ""
-    }) à ${lead.email} — code de signature par ${mobile ? `SMS (${mobile})` : "email"} — réf. ${reference}${
+    }) à ${lead.email} — code de signature par ${codePar === "sms" ? `SMS (${mobile})` : "email"} — réf. ${reference}${
       joints.length ? ` — documents joints : ${joints.join(", ")}` : ""
     }`,
   });
@@ -252,6 +270,18 @@ export async function envoyerEnSignature(
       message: `Signature prête, mais l'email n'est pas parti (${mail.error}) : utilisez « Renvoyer l'email ».`,
     };
   return { ok: true, error: null, message: `Email envoyé à ${lead.email} : le client signe depuis son espace` };
+}
+
+/** Message lisible d'une erreur Docage : la raison après « : », sans l'identifiant du brouillon. */
+function messageDocage(corps: string | undefined): string | null {
+  if (!corps) return null;
+  const t = corps
+    .replace(/^"|"$/g, "")
+    .replace(/\\n/g, " ")
+    .replace(/\s*\([0-9a-f-]{36}\)/gi, "")
+    .trim();
+  const raison = t.split(" : ").slice(1).join(" : ").trim() || t;
+  return raison.slice(0, 220) || null;
 }
 
 /**
@@ -335,7 +365,8 @@ async function emailSignatureClient(
     .from(documents)
     .where(and(eq(documents.leadId, leadId), eq(documents.partage, "client")));
   const docs = partages.filter((d) => !CATEGORIES_NON_PARTAGEABLES.includes(d.categorie ?? "") && d.categorie !== "visite_technique");
-  const mobile = mobileFr(lead.telephone);
+  const v = await validationCourante(leadId);
+  const parSms = (v?.docageCodePar ?? (mobileFr(lead.telephone) ? "sms" : "email")) === "sms";
   const conseiller = o.acteur.nom && !/^adv\b/i.test(o.acteur.nom) ? o.acteur.nom : null;
   const r = await envoyerGmail({
     account: o.expediteur,
@@ -344,7 +375,7 @@ async function emailSignatureClient(
     html: htmlEmailSignature({
       prenom: prenomNom(lead.nom).prenom,
       url: `${o.origin}/espace/${o.jeton}#signature`,
-      canal: mobile ? "SMS" : "email",
+      canal: parSms ? "SMS" : "email",
       documents: docs.map((d) => d.nom),
       conseiller,
       test: docageModeTest(),
@@ -509,6 +540,7 @@ export async function annulerSignature(leadId: string): Promise<Res> {
       docageTransactionId: null,
       docageFileId: null,
       docageMemberId: null,
+      docageCodePar: null,
       docageStatut: null,
       docageEnvoyeAt: null,
       docageEnvoyePar: null,

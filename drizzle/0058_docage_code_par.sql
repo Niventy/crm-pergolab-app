@@ -1,0 +1,1 @@
+ALTER TABLE "validations_chantier" ADD COLUMN "docage_code_par" text;

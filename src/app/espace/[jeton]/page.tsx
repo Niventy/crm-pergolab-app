@@ -286,7 +286,9 @@ export default async function EspaceClientPage({
               [
                 "3",
                 "Confirmez avec le code",
-                `reçu par ${mobileFr(lead.telephone) ? "SMS" : "email"}${lead.email && !mobileFr(lead.telephone) ? ` (${lead.email})` : ""}`,
+                (validation?.docageCodePar ?? (mobileFr(lead.telephone) ? "sms" : "email")) === "sms"
+                  ? "reçu par SMS"
+                  : `reçu par email${lead.email ? ` (${lead.email})` : ""}`,
               ],
             ].map(([n, t, d]) => (
               <li key={n} className="flex items-start gap-2 rounded-lg bg-primary/[0.06] px-3 py-2">
