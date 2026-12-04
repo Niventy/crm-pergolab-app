@@ -272,10 +272,11 @@ recherche ⌘K et de la Liste (bouton « afficher »).
   OUVERT À TOUS depuis le 14/09/2026 : produits de « 2 · Options & produits »).
 - **Nav** (04/12/2026) en 3 parties : logo → **Aujourd'hui** (`/aujourdhui`, accueil après connexion :
   files du jour prospects + clients — schémas, acomptes, métrés, livraisons, poses —, agenda Google, tâches ;
-  ancien `/emploi-du-temps` redirigé) · **PROSPECTS** Kanban · Liste · Devis · Relances (`/relances`) ·
-  **CLIENTS** Chantiers (`/clients`) · Encaissements (`/encaissements`) · Planning (`/planning` : métrés,
-  livraisons, poses prévus non réalisés, en retard en tête) · **GESTION** (menu) Dashboard · Commercial ·
-  Comptabilité (admin) · Suivi global (`/suivi`) · Commentaires · Réglages. Relances / Encaissements /
+  ancien `/emploi-du-temps` redirigé) · **PROSPECTS** Kanban · Devis · Relances (`/relances`) ·
+  **CLIENTS** Chantiers (`/clients`) · Suivi commercial (`/suivi`, pastille = relances + encaissements) ·
+  Planning (`/planning` : métrés, livraisons, poses prévus non réalisés, en retard en tête) · **GESTION**
+  (menu) Dashboard · Commercial · Comptabilité (admin) · Liste des fiches (`/liste`) · Encaissements ·
+  Commentaires · Réglages. La partie active est encadrée (bordure verte autour du groupe). Relances / Encaissements /
   Suivi = même vue `suivi/suivi-vue.tsx` filtrée ; pastilles séparées (`compteSuiviUrgent`).
   Menu mobile en sections ; recherche globale flottante en bas (⌘K) → pages avec `pb-24/28`.
 

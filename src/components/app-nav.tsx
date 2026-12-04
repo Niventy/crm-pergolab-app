@@ -26,7 +26,6 @@ function buildNav(admin: boolean, badges: Badges): { sections: Section[]; gestio
         titre: "Prospects",
         items: [
           { href: "/kanban", label: "Kanban" },
-          { href: "/liste", label: "Liste" },
           { href: "/devis", label: "Devis" },
           { href: "/relances", label: "Relances", badge: badges.relances },
         ],
@@ -36,7 +35,8 @@ function buildNav(admin: boolean, badges: Badges): { sections: Section[]; gestio
         titre: "Clients",
         items: [
           { href: "/clients", label: "Chantiers" },
-          { href: "/encaissements", label: "Encaissements", badge: badges.encaissements },
+          // Suivi commercial complet (devis à relancer + acomptes / soldes à encaisser).
+          { href: "/suivi", label: "Suivi commercial", badge: badges.relances + badges.encaissements, match: "/suivi" },
           { href: "/planning", label: "Planning" },
         ],
       },
@@ -45,7 +45,9 @@ function buildNav(admin: boolean, badges: Badges): { sections: Section[]; gestio
       { href: "/dashboard", label: "Dashboard" },
       { href: "/commercial", label: "Commercial" },
       ...(admin ? [{ href: "/comptabilite", label: "Comptabilité" }] : []),
-      { href: "/suivi", label: "Suivi global" },
+      // Liste filtrable de toutes les fiches (et corbeille admin).
+      { href: "/liste", label: "Liste des fiches" },
+      { href: "/encaissements", label: "Encaissements" },
       { href: "/commentaires", label: "Commentaires" },
       // Réglages (descriptions, options, catalogue, poseurs) : pour toute l'équipe.
       { href: "/reglages/sur-mesure", label: "Réglages", match: "/reglages" },
@@ -150,7 +152,13 @@ export function AppNav({
         {/* Desktop : 3 parties */}
         <nav className="hidden items-center gap-3 lg:flex xl:gap-5">
           {sections.map((sec) => (
-            <div key={sec.cle} className="flex items-center gap-0.5">
+            <div
+              key={sec.cle}
+              className={cn(
+                "flex items-center gap-0.5 rounded-lg border-2 px-1 py-0.5 transition-colors",
+                sectionActive(sec) ? "border-primary bg-primary/[0.06]" : "border-transparent",
+              )}
+            >
               <span
                 className={cn(
                   "mr-1 rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-[0.12em]",
@@ -167,8 +175,8 @@ export function AppNav({
               type="button"
               onClick={() => setPlusOpen((o) => !o)}
               className={cn(
-                "flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-[0.12em] transition-colors",
-                plusActive ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary hover:bg-primary/15",
+                "flex items-center gap-1 rounded-md border-2 border-transparent px-2 py-1 text-[10px] font-bold uppercase tracking-[0.12em] transition-colors",
+                plusActive ? "border-primary bg-primary text-primary-foreground" : "bg-primary/10 text-primary hover:bg-primary/15",
                 plusOpen && !plusActive && "bg-primary/20",
               )}
               aria-expanded={plusOpen}
