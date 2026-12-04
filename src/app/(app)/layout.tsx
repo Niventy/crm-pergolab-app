@@ -16,12 +16,12 @@ export default async function AppLayout({
     currentProfile(),
     getMesNotifications(),
   ]);
-  // Pastille « Suivi » : mes devis à relancer (≥ 14 j) + acomptes non reçus.
+  // Pastilles : mes devis à relancer (≥ 14 j) · mes acomptes non reçus.
   const suivi = await compteSuiviUrgent(profil?.id ?? null);
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <AppNav email={user?.email ?? null} role={profil?.role} notifs={notifs} suivi={suivi} />
+      <AppNav email={user?.email ?? null} role={profil?.role} notifs={notifs} badges={suivi} />
       {children}
       <GlobalSearch />
     </div>

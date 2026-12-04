@@ -25,7 +25,7 @@ export async function getPoseurs(tousLesEtats = false): Promise<PoseurDTO[]> {
 function revaliderChantiers(leadId?: string) {
   if (leadId) revalidatePath(`/leads/${leadId}`);
   revalidatePath("/clients", "layout");
-  revalidatePath("/emploi-du-temps");
+  revalidatePath("/aujourdhui");
 }
 
 // Affecte (ou retire, `null`) le poseur d'une fiche — à un clic, journalisé.

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
-// Écran d'accueil = le Kanban (écran principal du quotidien), cohérent avec le
+// Écran d'accueil = « Aujourd'hui » (tâches du jour + agenda), cohérent avec le
 // logo de la barre de navigation.
 export default function Home() {
-  redirect("/kanban");
+  redirect("/aujourdhui");
 }

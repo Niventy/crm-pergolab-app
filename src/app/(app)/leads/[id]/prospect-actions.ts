@@ -18,7 +18,7 @@ function revalider(leadId: string) {
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/kanban");
   revalidatePath("/liste");
-  revalidatePath("/emploi-du-temps");
+  revalidatePath("/aujourdhui");
   revalidatePath("/dashboard");
 }
 

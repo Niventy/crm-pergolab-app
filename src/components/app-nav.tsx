@@ -12,25 +12,41 @@ import { NotificationBell } from "@/components/notification-bell";
 import type { NotifItem } from "@/app/(app)/notifications-actions";
 
 type Item = { href: string; label: string; exact?: boolean; match?: string; badge?: number };
+type Section = { cle: "prospects" | "clients"; titre: string; items: Item[] };
+type Badges = { relances: number; encaissements: number };
 
-// Navigation À PLAT : les écrans du quotidien en 1 clic (Kanban en premier),
-// les écrans secondaires dans « Plus ». Avant : 4 menus déroulants qui cachaient
-// 12 pages et mettaient le Kanban à 2 clics.
-function buildNav(admin: boolean, suivi: number): { principaux: Item[]; plus: Item[] } {
+// Navigation en 3 parties : PROSPECTS (prospection → devis) · CLIENTS (chantier →
+// encaissement) · GESTION (pilotage de la boîte, menu). Le logo mène à
+// « Aujourd'hui » (tâches du jour + agenda).
+function buildNav(admin: boolean, badges: Badges): { sections: Section[]; gestion: Item[] } {
   return {
-    principaux: [
-      { href: "/kanban", label: "Kanban" },
-      { href: "/liste", label: "Liste" },
-      { href: "/clients", label: "Clients" },
-      { href: "/devis", label: "Devis" },
-      { href: "/suivi", label: "Suivi", badge: suivi },
-      { href: "/emploi-du-temps", label: "Planning" },
-      { href: "/dashboard", label: "Dashboard" },
+    sections: [
+      {
+        cle: "prospects",
+        titre: "Prospects",
+        items: [
+          { href: "/kanban", label: "Kanban" },
+          { href: "/liste", label: "Liste" },
+          { href: "/devis", label: "Devis" },
+          { href: "/relances", label: "Relances", badge: badges.relances },
+        ],
+      },
+      {
+        cle: "clients",
+        titre: "Clients",
+        items: [
+          { href: "/clients", label: "Chantiers" },
+          { href: "/encaissements", label: "Encaissements", badge: badges.encaissements },
+          { href: "/planning", label: "Planning" },
+        ],
+      },
     ],
-    plus: [
-      { href: "/commentaires", label: "Commentaires" },
+    gestion: [
+      { href: "/dashboard", label: "Dashboard" },
       { href: "/commercial", label: "Commercial" },
       ...(admin ? [{ href: "/comptabilite", label: "Comptabilité" }] : []),
+      { href: "/suivi", label: "Suivi global" },
+      { href: "/commentaires", label: "Commentaires" },
       // Réglages (descriptions, options, catalogue, poseurs) : pour toute l'équipe.
       { href: "/reglages/sur-mesure", label: "Réglages", match: "/reglages" },
     ],
@@ -41,16 +57,16 @@ export function AppNav({
   email,
   role,
   notifs,
-  suivi = 0,
+  badges = { relances: 0, encaissements: 0 },
 }: {
   email: string | null;
   role?: string;
   notifs: { items: NotifItem[]; unread: number };
-  suivi?: number;
+  badges?: Badges;
 }) {
   const pathname = usePathname();
   const admin = role === "admin";
-  const { principaux, plus } = buildNav(admin, suivi);
+  const { sections, gestion } = buildNav(admin, badges);
   const [plusOpen, setPlusOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -59,7 +75,9 @@ export function AppNav({
     const base = it.match ?? it.href;
     return pathname === base || pathname.startsWith(base + "/");
   };
-  const plusActive = plus.some(itemActive);
+  const plusActive = gestion.some(itemActive);
+  // Une fiche : la partie dépend du lead (prospect / client) → aucune surbrillance.
+  const sectionActive = (sec: Section) => sec.items.some(itemActive);
 
   // Fermer les menus à la navigation (motif « ajuster l'état pendant le rendu »)
   // et sur Échap.
@@ -87,7 +105,7 @@ export function AppNav({
       className={cn(
         mobile
           ? "block rounded-md px-3 py-2 text-sm font-semibold"
-          : "relative rounded-md px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition-colors",
+          : "relative whitespace-nowrap rounded-md px-2 py-1.5 text-xs font-semibold uppercase tracking-wide transition-colors xl:px-2.5",
         itemActive(it)
           ? mobile
             ? "bg-primary/10 text-primary"
@@ -121,7 +139,7 @@ export function AppNav({
           {mobileOpen ? <X className="size-5" /> : <Menu className="size-5" />}
         </button>
 
-        <Link href="/kanban" className="flex shrink-0 items-center gap-2">
+        <Link href="/aujourdhui" className="flex shrink-0 items-center gap-2" title="Aujourd'hui : mes tâches et mon agenda">
           {/* eslint-disable-next-line @next/next/no-img-element -- logo statique, déjà dimensionné */}
           <img src="/logo-pergolab-horizontal.png" alt="Pergolab" width={593} height={96} className="h-6 w-auto" />
           <span className="rounded bg-brand px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-brand-foreground">
@@ -129,47 +147,53 @@ export function AppNav({
           </span>
         </Link>
 
-        {/* Desktop : à plat */}
-        <nav className="hidden items-center gap-1 lg:flex">
-          {principaux.map((it) => lien(it))}
-          {plus.length ? (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setPlusOpen((o) => !o)}
+        {/* Desktop : 3 parties */}
+        <nav className="hidden items-center gap-3 lg:flex xl:gap-5">
+          {sections.map((sec) => (
+            <div key={sec.cle} className="flex items-center gap-0.5">
+              <span
                 className={cn(
-                  "relative flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition-colors",
-                  plusActive ? "text-primary" : "text-muted-foreground hover:text-foreground",
-                  plusOpen && "bg-muted",
+                  "mr-1 rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-[0.12em]",
+                  sectionActive(sec) ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary",
                 )}
-                aria-expanded={plusOpen}
               >
-                {plusActive ? plus.find(itemActive)?.label : "Plus"}
-                <ChevronDown className={cn("size-3 transition-transform", plusOpen && "rotate-180")} />
-                {plusActive ? (
-                  <span className="absolute inset-x-2 -bottom-[11px] h-0.5 rounded-full bg-brand" />
-                ) : null}
-              </button>
-              {plusOpen ? (
-                <div className="absolute left-0 top-full z-50 mt-1 min-w-44 rounded-lg border border-border bg-white p-1 shadow-lg">
-                  {plus.map((it) => (
-                    <Link
-                      key={it.href}
-                      href={it.href}
-                      className={cn(
-                        "block rounded-md px-3 py-1.5 text-sm transition-colors",
-                        itemActive(it)
-                          ? "bg-primary/10 font-semibold text-primary"
-                          : "text-foreground hover:bg-muted",
-                      )}
-                    >
-                      {it.label}
-                    </Link>
-                  ))}
-                </div>
-              ) : null}
+                {sec.titre}
+              </span>
+              {sec.items.map((it) => lien(it))}
             </div>
-          ) : null}
+          ))}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setPlusOpen((o) => !o)}
+              className={cn(
+                "flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-[0.12em] transition-colors",
+                plusActive ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary hover:bg-primary/15",
+                plusOpen && !plusActive && "bg-primary/20",
+              )}
+              aria-expanded={plusOpen}
+            >
+              Gestion
+              {plusActive ? <span className="font-semibold normal-case tracking-normal">· {gestion.find(itemActive)?.label}</span> : null}
+              <ChevronDown className={cn("size-3 transition-transform", plusOpen && "rotate-180")} />
+            </button>
+            {plusOpen ? (
+              <div className="absolute left-0 top-full z-50 mt-2 min-w-48 rounded-lg border border-border bg-white p-1 shadow-lg">
+                {gestion.map((it) => (
+                  <Link
+                    key={it.href}
+                    href={it.href}
+                    className={cn(
+                      "block rounded-md px-3 py-1.5 text-sm transition-colors",
+                      itemActive(it) ? "bg-primary/10 font-semibold text-primary" : "text-foreground hover:bg-muted",
+                    )}
+                  >
+                    {it.label}
+                  </Link>
+                ))}
+              </div>
+            ) : null}
+          </div>
         </nav>
       </div>
 
@@ -206,9 +230,15 @@ export function AppNav({
       {/* Panneau mobile */}
       {mobileOpen ? (
         <div className="absolute inset-x-0 top-full z-50 border-b border-border bg-white p-3 shadow-lg lg:hidden">
-          <nav className="grid grid-cols-2 gap-1">
-            {[...principaux, ...plus].map((it) => lien(it, true))}
-          </nav>
+          <Link href="/aujourdhui" className="mb-2 block rounded-md bg-brand/15 px-3 py-2 text-sm font-semibold text-primary">
+            Aujourd&apos;hui
+          </Link>
+          {[...sections, { cle: "gestion", titre: "Gestion", items: gestion }].map((sec) => (
+            <div key={sec.cle} className="mb-2">
+              <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-primary">{sec.titre}</p>
+              <nav className="grid grid-cols-2 gap-1">{sec.items.map((it) => lien(it, true))}</nav>
+            </div>
+          ))}
           <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
             <span>
               {email} · {admin ? "Admin" : "ADV"}

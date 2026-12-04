@@ -677,7 +677,7 @@ export async function saveChantier(leadId: string, data: ChantierInput) {
   });
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/clients", "layout");
-  revalidatePath("/emploi-du-temps");
+  revalidatePath("/aujourdhui");
   return { ok: true as const, error: null, changed };
 }
 

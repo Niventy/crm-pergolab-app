@@ -125,7 +125,7 @@ export default async function DashboardPage({
           label="À relancer (7 j)"
           value={String(s.aRelancer)}
           color={s.aRelancer > 0 ? "text-orange-600" : undefined}
-          href="/emploi-du-temps"
+          href="/aujourdhui"
         />
         <Kpi
           label="RDV à venir"
@@ -135,7 +135,7 @@ export default async function DashboardPage({
               ? `${s.rdvAReprogrammer} à reprogrammer`
               : undefined
           }
-          href="/emploi-du-temps"
+          href="/aujourdhui"
         />
       </div>
 

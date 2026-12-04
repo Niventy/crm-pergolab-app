@@ -41,7 +41,7 @@ async function recalculerTotaux(leadId: string) {
 function revalider(leadId: string) {
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/clients", "layout");
-  revalidatePath("/emploi-du-temps");
+  revalidatePath("/aujourdhui");
   revalidatePath("/dashboard");
   revalidatePath("/comptabilite");
 }

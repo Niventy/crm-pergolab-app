@@ -47,7 +47,7 @@ export async function addTache(
     echeance: echeance || null,
     leadId: leadId || null,
   });
-  revalidatePath("/emploi-du-temps");
+  revalidatePath("/aujourdhui");
   return { ok: true as const, error: null };
 }
 
@@ -59,7 +59,7 @@ export async function toggleTache(id: string, fait: boolean) {
     .update(taches)
     .set({ fait, faitAt: fait ? new Date() : null })
     .where(and(eq(taches.id, id), eq(taches.userId, userId)));
-  revalidatePath("/emploi-du-temps");
+  revalidatePath("/aujourdhui");
 }
 
 // Supprime une tâche (uniquement les siennes).
@@ -69,5 +69,5 @@ export async function deleteTache(id: string) {
   await db
     .delete(taches)
     .where(and(eq(taches.id, id), eq(taches.userId, userId)));
-  revalidatePath("/emploi-du-temps");
+  revalidatePath("/aujourdhui");
 }

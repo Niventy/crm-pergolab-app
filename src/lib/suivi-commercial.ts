@@ -148,14 +148,17 @@ export async function getSuivi(scope: { userId: string | null }): Promise<Record
   return cols;
 }
 
-// Compteur de la navigation : dossiers à relancer (devis ≥ 14 j non relancés
-// récemment) + acomptes non reçus.
-export async function compteSuiviUrgent(userId: string | null): Promise<number> {
-  if (!userId) return 0;
+// Pastilles de la navigation : devis à relancer (≥ 14 j, pas relancés récemment)
+// côté Prospects ; acomptes non reçus côté Clients.
+export async function compteSuiviUrgent(userId: string | null): Promise<{ relances: number; encaissements: number }> {
+  if (!userId) return { relances: 0, encaissements: 0 };
   try {
     const c = await getSuivi({ userId });
-    return [...c.relance_14, ...c.relance_30, ...c.acompte].filter((x) => !x.aJour).length;
+    return {
+      relances: [...c.relance_14, ...c.relance_30].filter((x) => !x.aJour).length,
+      encaissements: c.acompte.filter((x) => !x.aJour).length,
+    };
   } catch {
-    return 0;
+    return { relances: 0, encaissements: 0 };
   }
 }

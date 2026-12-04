@@ -242,8 +242,8 @@ recherche ⌘K et de la Liste (bouton « afficher »).
   `devis_envoye`. Bouton « Relancé » = `logActivite(relance)` + relance à J+7 ; carte « à jour » (grisée) si contact
   < 7 j ou relance programmée. Défaut : MES dossiers ; admin : équipe / ADV. Pastille rouge dans la nav
   (`compteSuiviUrgent`, layout).
-- **Planning** (`/emploi-du-temps`) : files personnelles (RDV, relances, rappels,
-  devis, sommeil, chantiers) + tâches + agenda Google.
+- **Aujourd'hui** (`/aujourdhui`, ex-Planning personnel) : files personnelles (RDV, relances, rappels,
+  devis, sommeil ; schémas, acomptes, métrés, livraisons, poses, soldes, dossiers) + tâches + agenda Google.
 - **Dashboard / Commercial / Comptabilité (admin)** : `dashboard/data.ts › getStats`,
   périodes = toutes années/mois présents (`?mois=YYYY`, `YYYY-MM`, défaut année en cours).
 - **Options du configurateur** (`/reglages/options`, OUVERT À TOUS) : table
@@ -264,8 +264,14 @@ recherche ⌘K et de la Liste (bouton « afficher »).
   texte type par gamme / extra / option, injecté sur les lignes des nouveaux devis, lien
   « Descriptions types ↗ » depuis l'éditeur), **Catalogue produits** (`/reglages/produits`,
   OUVERT À TOUS depuis le 14/09/2026 : produits de « 2 · Options & produits »).
-- **Nav** : à plat (Kanban · Liste · Clients · Devis · Planning · Dashboard · Plus),
-  menu mobile ; recherche globale flottante en bas (⌘K) → pages avec `pb-24/28`.
+- **Nav** (04/12/2026) en 3 parties : logo → **Aujourd'hui** (`/aujourdhui`, accueil après connexion :
+  files du jour prospects + clients — schémas, acomptes, métrés, livraisons, poses —, agenda Google, tâches ;
+  ancien `/emploi-du-temps` redirigé) · **PROSPECTS** Kanban · Liste · Devis · Relances (`/relances`) ·
+  **CLIENTS** Chantiers (`/clients`) · Encaissements (`/encaissements`) · Planning (`/planning` : métrés,
+  livraisons, poses prévus non réalisés, en retard en tête) · **GESTION** (menu) Dashboard · Commercial ·
+  Comptabilité (admin) · Suivi global (`/suivi`) · Commentaires · Réglages. Relances / Encaissements /
+  Suivi = même vue `suivi/suivi-vue.tsx` filtrée ; pastilles séparées (`compteSuiviUrgent`).
+  Menu mobile en sections ; recherche globale flottante en bas (⌘K) → pages avec `pb-24/28`.
 
 ## Modèle de données (Drizzle, `src/db/schema.ts`)
 profiles (id=auth.users, email, nom, role admin|membre, objectif_mensuel, **actif** — false = parti :
