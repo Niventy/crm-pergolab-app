@@ -38,6 +38,7 @@ import {
   revenirVerification,
   rouvrirConfiguration,
 } from "./validation-actions";
+import { EnvoiSignatureDocage, SchemaFabricant, type SchemaFabricantDTO, type SignatureDocageDTO } from "./signature-docage";
 
 export type ValidationDTO = {
   statut: StatutValidation;
@@ -50,6 +51,7 @@ export type ValidationDTO = {
   signeeAt: string | null;
   pdfDocumentId: string | null;
   signeeDocumentId: string | null;
+  preuveDocumentId: string | null; // preuve de signature Docage
   prepareAt: string | null; // plan technique préparé par l'équipe
   prepareParNom: string | null;
 };
@@ -85,7 +87,10 @@ export function ValidationChantier({
   sansSchema,
   edition,
   clientEmail,
+  clientMobile,
   libellesOptions,
+  signature,
+  fabricant,
 }: {
   leadId: string;
   validation: ValidationDTO | null;
@@ -93,7 +98,10 @@ export function ValidationChantier({
   sansSchema: string | null; // avertissement : commande passée sans schéma signé
   edition: EditionSchema | null; // préparer (avant envoi du client) ou corriger (« à vérifier »)
   clientEmail: string | null;
+  clientMobile: string | null; // mobile +33 (code SMS Docage), sinon code par email
   libellesOptions: Record<string, string>; // id option → libellé (dessin)
+  signature: SignatureDocageDTO;
+  fabricant: SchemaFabricantDTO;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -329,7 +337,46 @@ export function ValidationChantier({
             </div>
           ) : null}
 
-          {statut === "approuvee" ? (
+          {(statut === "validee" || statut === "approuvee") && signature.actif && !corriger ? (
+            <SchemaFabricant leadId={leadId} fabricant={fabricant} />
+          ) : null}
+
+          {statut === "approuvee" && signature.actif ? (
+            <>
+              <EnvoiSignatureDocage
+                leadId={leadId}
+                signature={signature}
+                fabricant={fabricant}
+                clientEmail={clientEmail}
+                clientMobile={clientMobile}
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {envoye.pdfDocumentId ? (
+                  <button type="button" className={BTN} onClick={() => ouvrirDoc(envoye.pdfDocumentId!)}>
+                    <FileText className="size-3.5" /> PDF à signer
+                  </button>
+                ) : null}
+                <button type="button" className={BTN} onClick={() => fichier.current?.click()} disabled={pending}>
+                  <Upload className="size-3.5" /> Joindre un PDF signé à la main
+                </button>
+                <input
+                  ref={fichier}
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  className="hidden"
+                  onChange={(e) => {
+                    joindre(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+                {signature.statut !== "en_cours" ? (
+                  <button type="button" className={BTN} onClick={() => setConfirmer("revenir")} disabled={pending}>
+                    <Undo2 className="size-3.5" /> Revenir à la vérification
+                  </button>
+                ) : null}
+              </div>
+            </>
+          ) : statut === "approuvee" ? (
             <div className="space-y-2 rounded-lg border border-blue-200 bg-blue-50/60 p-2.5 text-xs">
               <p className="font-semibold text-blue-900">Envoyer en signature électronique (Google) :</p>
               <ol className="list-decimal space-y-0.5 pl-4 text-blue-950">
@@ -374,9 +421,16 @@ export function ValidationChantier({
           ) : null}
 
           {statut === "signee" && envoye.signeeDocumentId ? (
-            <button type="button" className={BTN} onClick={() => ouvrirDoc(envoye.signeeDocumentId!)}>
-              <FileSignature className="size-3.5" /> Schéma signé (PDF)
-            </button>
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" className={BTN} onClick={() => ouvrirDoc(envoye.signeeDocumentId!)}>
+                <FileSignature className="size-3.5" /> Schéma signé (PDF)
+              </button>
+              {envoye.preuveDocumentId ? (
+                <button type="button" className={BTN} onClick={() => ouvrirDoc(envoye.preuveDocumentId!)}>
+                  <FileText className="size-3.5" /> Preuve de signature
+                </button>
+              ) : null}
+            </div>
           ) : null}
 
           {envoye.ip ? (
@@ -415,7 +469,11 @@ export function ValidationChantier({
       <ConfirmDialog
         open={confirmer === "revenir"}
         titre="Annuler la signature en cours ?"
-        description="Le schéma repasse « à vérifier » (corrigeable). Si la demande de signature est déjà partie dans Google, annule-la aussi dans Drive."
+        description={
+          signature.actif
+            ? "Le schéma repasse « à vérifier » (corrigeable). Une signature Docage en cours est annulée."
+            : "Le schéma repasse « à vérifier » (corrigeable). Si la demande de signature est déjà partie dans Google, annule-la aussi dans Drive."
+        }
         confirmLabel="Revenir à la vérification"
         pending={pending}
         onConfirm={() => agir(() => revenirVerification(leadId), "Retour à la vérification")}

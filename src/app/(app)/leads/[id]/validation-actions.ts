@@ -17,9 +17,11 @@ import {
   type DetailsClient,
   type SchemaEnregistre,
 } from "@/lib/schema-production";
-import { construirePdfSchema, deposerSchemaDrive } from "@/lib/schema-a-signer";
+import { construirePdfSchema, deposerSchemaDrive, envoyerSchemaAuClient } from "@/lib/schema-a-signer";
 import { resolveSender } from "@/lib/email-sender";
 import { createClient } from "@/lib/supabase/server";
+import { annulerSignature } from "@/lib/signature-docage";
+import { docageConfigure } from "@/lib/docage";
 import { notifier } from "@/lib/notifications";
 
 const BUCKET = "documents";
@@ -70,6 +72,7 @@ export async function enregistrerMetre(leadId: string, data: Metre) {
 export async function rouvrirConfiguration(leadId: string) {
   const userId = await currentUserId();
   if (!userId) return { ok: false as const, error: "Non connecté." };
+  await annulerSignature(leadId).catch(() => null); // parcours Docage en cours éventuel
   const rouvertes = await db
     .update(validationsChantier)
     .set({ statut: "annulee" })
@@ -240,19 +243,43 @@ export async function approuverSchema(leadId: string) {
     type: "espace_client",
     contenu: `Schéma de production vérifié et approuvé par ${u.nom} — PDF à signer généré (réf. ${reference})`,
   });
+  // Avec Docage, l'envoi au client se fait par « Envoyer en signature » (après le
+  // dépôt du schéma du fabricant) : ni Drive ni email « presque validé ».
+  if (docageConfigure()) {
+    revalidatePath(`/leads/${leadId}`);
+    return { ok: true as const, error: null, documentId: doc.id, fichierDrive: null };
+  }
   // Dépôt dans le Drive « Schémas signés » avec la boîte Google de l'ADV (si connectée avec Drive).
   const compte = u.email ? await resolveSender(u.email) : null;
-  const [l] = await db.select({ nom: leads.nom }).from(leads).where(eq(leads.id, leadId)).limit(1);
-  const fichierDrive = compte
-    ? await deposerSchemaDrive(compte.refreshToken, bytes, `${l?.nom ?? "Client"} — Schéma de production à signer — réf. ${reference}.pdf`)
+  const [l] = await db.select({ nom: leads.nom, email: leads.email }).from(leads).where(eq(leads.id, leadId)).limit(1);
+  const depot = compte
+    ? await deposerSchemaDrive(
+        compte.refreshToken,
+        bytes,
+        `${l?.nom ?? "Client"} — Schéma de production à signer — réf. ${reference}.pdf`,
+        l?.email,
+      )
     : null;
-  if (fichierDrive)
+  const fichierDrive = depot?.lien ?? null;
+  if (depot)
     await db.insert(echanges).values({
       leadId,
       userId: u.id,
       type: "espace_client",
-      contenu: `Schéma à signer déposé dans le Drive « Schémas signés »
-${fichierDrive}`,
+      contenu: `Schéma à signer déposé dans le Drive « Schémas signés »${depot.partageAvec ? ` et partagé avec le client (${depot.partageAvec})` : ""}
+${depot.lien}`,
+    });
+  // Email « Votre projet est presque validé » au client, depuis la boîte de l'ADV.
+  if (compte && l)
+    await envoyerSchemaAuClient({
+      leadId,
+      compte,
+      emailClient: l.email,
+      nomClient: l.nom,
+      conseiller: u.nom ?? null,
+      lienDrive: depot?.partageAvec ? depot.lien : null,
+      pdf: { base64: Buffer.from(bytes).toString("base64"), nom: `Schéma de production à signer — réf. ${reference}.pdf` },
+      userId: u.id,
     });
   revalidatePath(`/leads/${leadId}`);
   return { ok: true as const, error: null, documentId: doc.id, fichierDrive };
@@ -265,6 +292,7 @@ export async function revenirVerification(leadId: string) {
   if (!u) return { ok: false as const, error: "Non connecté." };
   const courante = await validationCourante(leadId);
   if (courante?.statut !== "approuvee") return { ok: false as const, error: "Aucune signature en cours." };
+  if (courante.docageTransactionId) await annulerSignature(leadId);
   await db
     .update(validationsChantier)
     .set({ statut: "validee", approuveeAt: null, approuveePar: null, pdfDocumentId: null })

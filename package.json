@@ -17,7 +17,8 @@
     "db:seed-leads": "tsx src/db/seed-leads.ts",
     "db:seed-descriptions": "tsx src/db/seed-descriptions.ts",
     "db:seed-produits": "tsx src/db/seed-produits.ts",
-    "db:setup-storage": "tsx src/db/setup-storage.ts"
+    "db:setup-storage": "tsx src/db/setup-storage.ts",
+    "docage:test": "tsx scripts/docage-test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

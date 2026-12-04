@@ -2,8 +2,9 @@ import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont, type PDFPage } 
 
 // PDF du schéma de production à faire signer au client (2ᵉ signature, après le
 // devis) : configuration vérifiée par l'ADV, précisions de pose, modifications
-// par rapport au devis signé, mention d'accord et cadre de signature. Envoyé en
-// signature électronique (Google Workspace) puis rejoint signé à la fiche.
+// par rapport au devis signé, mention d'accord et cadre de signature. Page 1 :
+// schéma du fabricant s'il est déposé. Envoyé en signature électronique (Docage,
+// ou à la main) puis rejoint signé à la fiche.
 
 export type DonneesSchemaPdf = {
   reference: string; // réf. courte de la validation
@@ -16,6 +17,12 @@ export type DonneesSchemaPdf = {
   verifiePar: string | null;
   genereLe: string; // « 27/11/2026 à 14:05 »
   plan: PlanPdf | null; // vue de dessus cotée
+  // Schéma de production du FABRICANT (image envoyée par le fournisseur, déposée
+  // par l'ADV) : mis en valeur en pleine page 1 — c'est ce que le client signe.
+  visuel?: { bytes: Uint8Array; mime: string } | null;
+  // Balise texte invisible dans le cadre de signature : Docage y pose la
+  // signature du participant « Client » (Pages = "TXT").
+  baliseSignature?: string | null;
 };
 
 type CotePlan = "front" | "back" | "left" | "right";
@@ -110,6 +117,50 @@ export async function genererSchemaPdf(d: DonneesSchemaPdf): Promise<Uint8Array>
     }
   };
 
+  // Page 1 : le schéma du fabricant en grand (si fourni).
+  if (d.visuel) {
+    const img = /png/i.test(d.visuel.mime) ? await pdf.embedPng(d.visuel.bytes) : await pdf.embedJpg(d.visuel.bytes);
+    page.drawText(propre(d.entreprise.raisonSociale || "Pergolab"), { x: MARGE, y: y - 14, size: 14, font: fb, color: BLEU });
+    y -= 40;
+    page.drawText(propre("Votre schéma de production à valider"), { x: MARGE, y: y - 20, size: 20, font: fb, color: NOIR });
+    y -= 30;
+    page.drawText(
+      propre(`${d.client.nom}${d.client.adresseChantier ? ` — ${d.client.adresseChantier}` : ""}`).slice(0, 110),
+      { x: MARGE, y: y - 10, size: 10, font: f, color: NOIR },
+    );
+    y -= 15;
+    page.drawText(propre(`Réf. ${d.reference} · ${d.genereLe}${d.devis?.numero ? ` · Devis n° ${d.devis.numero}` : ""}`), {
+      x: MARGE,
+      y: y - 9,
+      size: 9,
+      font: f,
+      color: GRIS,
+    });
+    y -= 24;
+    // Cadre de l'image : tout l'espace restant, au-dessus de la légende.
+    const bas = MARGE + 70;
+    const hDispo = y - bas;
+    const echelle = Math.min(utile / img.width, hDispo / img.height);
+    const w = img.width * echelle;
+    const h = img.height * echelle;
+    const x = MARGE + (utile - w) / 2;
+    const yImg = bas + (hDispo - h) / 2;
+    page.drawRectangle({ x: MARGE - 6, y: bas - 6, width: utile + 12, height: hDispo + 12, borderColor: GRIS, borderWidth: 0.6 });
+    page.drawImage(img, { x, y: yImg, width: w, height: h });
+    const legende = coupe(
+      "Schéma de fabrication établi par notre fabricant : c'est exactement ce modèle (dimensions, pose, équipements) qui sera produit. Le détail de la configuration et votre accord figurent dans les pages suivantes.",
+      f,
+      9,
+      utile,
+    );
+    let yl = bas - 20;
+    for (const l of legende) {
+      page.drawText(l, { x: MARGE, y: yl, size: 9, font: f, color: NOIR });
+      yl -= 12;
+    }
+    nouvellePage();
+  }
+
   // En-tête entreprise
   ecrire(d.entreprise.raisonSociale || "Pergolab", { font: fb, taille: 14, couleur: BLEU });
   const coord = [d.entreprise.adresse, d.entreprise.telephone, d.entreprise.email, d.entreprise.siret ? `SIRET ${d.entreprise.siret}` : ""]
@@ -153,7 +204,7 @@ export async function genererSchemaPdf(d: DonneesSchemaPdf): Promise<Uint8Array>
 
   titre("Accord du client");
   ecrire(
-    "Je soussigné(e), le client, déclare avoir vérifié la présente configuration (modèle, dimensions, type de pose, coloris, fermetures, équipements et précisions de pose) et la valide sans réserve. La fabrication sera lancée sur la base de ce document. Toute modification demandée après signature pourra entraîner un avenant, des frais et un report des délais.",
+    `Je soussigné(e), le client, déclare avoir vérifié la présente configuration${d.visuel ? ", ainsi que le schéma de fabrication présenté en page 1," : ""} (modèle, dimensions, type de pose, coloris, fermetures, équipements et précisions de pose) et la valide sans réserve. La fabrication sera lancée sur la base de ce document. Toute modification demandée après signature pourra entraîner un avenant, des frais et un report des délais.`,
     { taille: 9.5 },
   );
   if (d.verifiePar) ecrire(`Configuration vérifiée par ${d.verifiePar} (${d.entreprise.raisonSociale || "Pergolab"}).`, { taille: 9, couleur: GRIS });
@@ -178,6 +229,10 @@ export async function genererSchemaPdf(d: DonneesSchemaPdf): Promise<Uint8Array>
     borderColor: GRIS,
     borderWidth: 0.8,
   });
+  if (d.baliseSignature) {
+    // Texte blanc minuscule : invisible à l'œil, lu par Docage pour poser la signature.
+    page.drawText(d.baliseSignature, { x: MARGE + 8, y: y - hCadre + 12, size: 4, font: f, color: rgb(1, 1, 1) });
+  }
   page.drawText(propre(`Nom : ${d.client.nom}`), { x: MARGE + utile / 2 + 16, y: y - 14, size: 9, font: f, color: NOIR });
   page.drawText("Date :", { x: MARGE + utile / 2 + 16, y: y - 32, size: 9, font: f, color: NOIR });
   y -= hCadre + 8;

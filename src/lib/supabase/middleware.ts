@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 // nouvelle route /api/* est protégée par défaut tant qu'elle n'est pas ajoutée ici.
 // `/espace/<jeton>` = espace client (lien magique) : chaque page / route y
 // vérifie elle-même le jeton (`lib/espace-client.ts › resoudreJeton`).
-const PUBLIC_PATHS = ["/login", "/auth", "/api/leads/inbound", "/espace"];
+const PUBLIC_PATHS = ["/login", "/auth", "/api/leads/inbound", "/api/docage/webhook", "/espace"];
 
 // Server actions qu'un visiteur NON connecté peut appeler. Une server action
 // s'appelle par un POST (en-tête `next-action`) sur N'IMPORTE QUELLE route : sans

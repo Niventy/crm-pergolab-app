@@ -46,3 +46,6 @@ next-env.d.ts
 
 # logs locaux
 .dev.log
+
+# Banc d essai Docage
+/tmp-docage/

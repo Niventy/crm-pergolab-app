@@ -532,6 +532,16 @@ export const validationsChantier = pgTable("validations_chantier", {
   signeePar: uuid("signee_par").references(() => profiles.id, { onDelete: "set null" }), // ADV qui a joint le PDF signé
   // PDF signé électroniquement par le client (partagé dans son espace).
   signeeDocumentId: uuid("signee_document_id").references(() => documents.id, { onDelete: "set null" }),
+  // Signature électronique Docage (lib/docage.ts) : parcours créé par « Envoyer en
+  // signature », suivi par webhook + relecture du statut. Statut normalisé :
+  // en_cours | signe | refuse | expire | annule | erreur.
+  docageTransactionId: text("docage_transaction_id"),
+  docageFileId: text("docage_file_id"),
+  docageStatut: text("docage_statut"),
+  docageEnvoyeAt: timestamp("docage_envoye_at", { withTimezone: true }),
+  docageEnvoyePar: uuid("docage_envoye_par").references(() => profiles.id, { onDelete: "set null" }),
+  // Fichier de preuve Docage (document interne).
+  preuveDocumentId: uuid("preuve_document_id").references(() => documents.id, { onDelete: "set null" }),
 });
 
 // ---------------------------------------------------------------------------

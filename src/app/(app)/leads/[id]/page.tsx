@@ -51,6 +51,8 @@ import { lireSchemaEnregistre, type DetailsClient } from "@/lib/schema-productio
 import { emailDisponible, stockageClientDisponible } from "@/lib/espace-client-config";
 import { MetreForm } from "./metre-form";
 import { ValidationChantier } from "./validation-chantier";
+import { dernierSchemaFabricant, docageModeTest, mobileFr } from "@/lib/signature-docage";
+import { docageConfigure } from "@/lib/docage";
 import { getOptionsConfigurateur } from "@/app/(app)/reglages/actions";
 import { donneesConfigurateur, etatValidation } from "@/lib/chantier-validation-server";
 import {
@@ -175,7 +177,7 @@ export default async function LeadPage({
       ? [sql`regexp_replace(regexp_replace(coalesce(${leadsTable.telephone}, ''), '\\D', '', 'g'), '^33', '0') = ${telDigits}`]
       : []),
   ];
-  const [facturation, autresFiches, accesEspace, etatSchema] = await Promise.all([
+  const [facturation, autresFiches, accesEspace, etatSchema, schemaFabricant] = await Promise.all([
     isClient ? etatFacturation(lead.id) : Promise.resolve(null),
     identites.length
       ? db.query.leads.findMany({
@@ -187,6 +189,7 @@ export default async function LeadPage({
       : Promise.resolve([]),
     isClient ? lienActif(lead.id) : Promise.resolve(null),
     isClient ? etatValidation(lead.id) : Promise.resolve(null),
+    isClient ? dernierSchemaFabricant(lead.id) : Promise.resolve(null),
   ]);
   const validation = etatSchema?.courante ?? null;
   // Options du configurateur, seulement si l'ADV peut corriger (schéma « à vérifier »).
@@ -748,6 +751,7 @@ export default async function LeadPage({
                               signeeAt: validation.signeeAt?.toISOString() ?? null,
                               pdfDocumentId: validation.pdfDocumentId,
                               signeeDocumentId: validation.signeeDocumentId,
+                              preuveDocumentId: validation.preuveDocumentId,
                               prepareAt: validation.prepareAt?.toISOString() ?? null,
                               prepareParNom: validation.prepareAt
                                 ? (profiles.find((m) => m.id === validation.preparePar)?.nom ?? null)
@@ -765,7 +769,19 @@ export default async function LeadPage({
                           : null
                       }
                       clientEmail={lead.email}
+                      clientMobile={mobileFr(lead.telephone)}
                       libellesOptions={libellesOptions}
+                      signature={{
+                        actif: docageConfigure(),
+                        test: docageModeTest(),
+                        statut: validation?.docageStatut ?? null,
+                        envoyeLe: validation?.docageEnvoyeAt?.toISOString() ?? null,
+                      }}
+                      fabricant={
+                        schemaFabricant
+                          ? { id: schemaFabricant.id, nom: schemaFabricant.nom, deposeLe: schemaFabricant.createdAt.toISOString() }
+                          : null
+                      }
                     />
                   </div>
                 </Bloc>

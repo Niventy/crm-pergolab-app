@@ -203,7 +203,7 @@ recherche ⌘K et de la Liste (bouton « afficher »).
   élément » (ouvre le configurateur). **Après validation** (`lib/schema-a-signer.ts › apresValidationClient`, dans `after()`) : schéma CONFORME
   au devis → PDF à signer généré d'office (statut `approuvee`, `approuvee_par` null ; clé service_role requise)
   + email au responsable de la fiche avec le PDF joint et la marche à suivre (Drive partagé « Schémas signés »,
-  `DRIVE_SCHEMAS_SIGNES_URL`, « Demandez une signature électronique ») ; ÉCARTS → email « À vérifier », pas de PDF
+  `DRIVE_SCHEMAS_SIGNES_URL`, PDF déposé puis PARTAGÉ EN LECTURE avec l'email du client SANS email Google (repli : avec, si l'adresse n'a pas de compte Google), puis `envoyerSchemaAuClient` : email « Votre projet est presque validé — signature du schéma » (PDF joint + lien Drive) depuis la boîte du RESPONSABLE (validation client) ou de l'ADV (« Vérifié : générer le PDF »), journal type email ; l'email ADV le signale ; « Demandez une signature électronique ») ; email au login du responsable = sa boîte Google CONNECTÉE (adv@ n'existe plus) ; ÉCARTS → email « À vérifier », pas de PDF
   (l'ADV vérifie / corrige puis « Vérifié : générer le PDF »). `construirePdfSchema` = PDF commun aux deux chemins.
   Toute validation passe par une **double confirmation**
   (fenêtre : dessin + récap + différences avec le devis en orange + case « Oui, j'ai vérifié… »
@@ -220,7 +220,21 @@ recherche ⌘K et de la Liste (bouton « afficher »).
   statut `signee`, notification). `revenirVerification` annule une signature en cours. Colonnes
   `corrige_*`, `approuvee_*`, `pdf_document_id`, `signee_*` (migration 0047). Entre « Commande
   fournisseur » et la pose sans schéma SIGNÉ : avertissement (toast + bandeau rouge,
-  `commandeSansSchema`), jamais bloquant. Alternative automatisable étudiée : Docage (API).
+  `commandeSansSchema`), jamais bloquant. Alternative automatisable étudiée : Docage (API). **Décision du 03/12/2026 : passage à Docage** (signature avancée eIDAS, code email/SMS, webhook + vérification du statut, PDF signé + preuve joints auto ; ~0,20–0,30 € HT/schéma + licence 5 €/mois) ; Google Workspace à résilier une fois Docage en production.
+  **Docage (04/12/2026, `lib/docage.ts` client API Basic email+clé, `lib/signature-docage.ts`, `leads/[id]/signature-actions.ts`,
+  `signature-docage.tsx`)** — actif dès que `DOCAGE_API_EMAIL` + `DOCAGE_API_KEY` sont définies (sinon ancien circuit Drive/manuel) :
+  l'ADV dépose le **schéma du fabricant** (image PNG/JPG, document `categorie=schema_fabricant`, interne) puis « Envoyer en
+  signature » → PDF RÉGÉNÉRÉ (image du fabricant en pleine page 1, balise blanche `{{TransactionMember[Client]_Signature}}`
+  dans le cadre = emplacement de signature, `Pages: "TXT"`) → parcours Docage (`CreateFullTransaction`, nos GUID, code
+  SMS si mobile 06/07 `mobileFr`, sinon email ; 15 j). Colonnes `validations_chantier.docage_*` + `preuve_document_id`
+  (migration 0054). Suivi : webhook PUBLIC `/api/docage/webhook?token=DOCAGE_WEBHOOK_SECRET` (Docage ne signe pas → on
+  RELIT toujours le statut, `synchroniserSignature`, client service_role) + bouton « Vérifier le statut » ; signé → PDF
+  signé (`schema_signe`, partagé client) + preuve (`preuve_signature`, interne) joints, statut `signee`, notification.
+  Refus / expiration → bandeau + notification, « Renvoyer ». Statuts Docage comparés par NOM (`normaliserStatut`).
+  Avec Docage : plus de Drive ni d'email « presque validé » ; l'email ADV après validation client dit « déposer le schéma
+  du fabricant puis Envoyer en signature ». Les emails au client partent de DOCAGE (compte email de la conseillère
+  connecté dans Docage, modèle d'invitation Pergolab), pas du CRM. `DOCAGE_TEST=1` = parcours sans crédit ni valeur
+  juridique. Banc d'essai : `npm run docage:test` (ping, envoyer, statut, telecharger, annuler, webhook <domaine>).
 - Téléphones : affichés via `formatTelephone` (« 06 58 24 33 61 »), liens via `telHref` (+33…).
 - **Suivi commercial** (`/suivi`, `lib/suivi-commercial.ts`) : Kanban de tout ce qui attend le client —
   Devis à envoyer · Envoyés < 14 j · 14–30 j (à relancer) · > 30 j (dernière relance / clôturer) · Acompte non
