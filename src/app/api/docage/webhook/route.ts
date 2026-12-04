@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { after, NextResponse, type NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { validationsChantier } from "@/db/schema";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -21,27 +21,28 @@ function jetonValide(recu: string | null): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function idParcours(corps: unknown): string | null {
-  if (!corps || typeof corps !== "object") return null;
-  const o = corps as Record<string, unknown>;
-  for (const k of ["TransactionId", "transactionId", "Id", "id"]) {
-    const v = o[k];
-    if (typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v)) return v;
-  }
-  return null;
+// Forme du corps non documentée (PayloadVersion 2) : on relève tous les GUID
+// présents, à n'importe quelle profondeur, puis on garde celui d'un parcours connu.
+function guids(corps: unknown, out = new Set<string>(), prof = 0): Set<string> {
+  if (prof > 6 || corps == null) return out;
+  if (typeof corps === "string") {
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(corps)) out.add(corps.toLowerCase());
+  } else if (Array.isArray(corps)) for (const v of corps) guids(v, out, prof + 1);
+  else if (typeof corps === "object") for (const v of Object.values(corps)) guids(v, out, prof + 1);
+  return out;
 }
 
 export async function POST(req: NextRequest) {
   if (!jetonValide(req.nextUrl.searchParams.get("token")))
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const corps = await req.json().catch(() => null);
-  const id = idParcours(corps);
-  if (!id) return NextResponse.json({ ok: true, ignore: "sans identifiant" });
+  const ids = [...guids(corps)];
+  if (!ids.length) return NextResponse.json({ ok: true, ignore: "sans identifiant" });
 
   const [v] = await db
     .select({ id: validationsChantier.id })
     .from(validationsChantier)
-    .where(eq(validationsChantier.docageTransactionId, id))
+    .where(inArray(validationsChantier.docageTransactionId, ids))
     .limit(1);
   if (!v) return NextResponse.json({ ok: true, ignore: "parcours inconnu" });
 

@@ -241,7 +241,7 @@ export async function telechargerPreuve(transactionId: string): Promise<Uint8Arr
 
 /** Relance manuelle des signataires qui n'ont pas encore signé. */
 export async function relancerParcours(transactionId: string): Promise<void> {
-  await appel(`/Transactions/SendReminders/${transactionId}`);
+  await appel(`/Transactions/SendReminders/${transactionId}`, { method: "PUT" });
 }
 
 /**
@@ -263,7 +263,7 @@ export async function creerWebhook(url: string, nom = "CRM Pergolab — statut d
   });
 }
 
-/** Annule un parcours actif (GET côté Docage). */
+/** Annule un parcours actif (PUT : Docage refuse GET et POST, 405). */
 export async function annulerParcours(transactionId: string): Promise<void> {
-  await appel(`/Transactions/Abort/${transactionId}`);
+  await appel(`/Transactions/Abort/${transactionId}`, { method: "PUT" });
 }

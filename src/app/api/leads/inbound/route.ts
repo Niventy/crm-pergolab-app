@@ -20,8 +20,23 @@ function pick(obj: Record<string, unknown>, keys: string[]): string | null {
   return null;
 }
 
+// Niventy OS peut joindre toutes les réponses du formulaire dans `reponses`
+// (objet ou chaîne JSON) : elles complètent les champs à plat sans les écraser.
+function reponsesJointes(obj: Record<string, unknown>): Record<string, unknown> {
+  let r = obj.reponses;
+  if (typeof r === "string") {
+    try {
+      r = JSON.parse(r);
+    } catch {
+      return {};
+    }
+  }
+  return r && typeof r === "object" && !Array.isArray(r) ? (r as Record<string, unknown>) : {};
+}
+
 // Meta envoie parfois les réponses sous forme [{ name, values: [...] }].
 function flattenFieldData(obj: Record<string, unknown>): Record<string, unknown> {
+  obj = { ...reponsesJointes(obj), ...obj };
   const fd = obj.field_data ?? obj.fields ?? obj.form_response;
   if (!Array.isArray(fd)) return obj;
   const flat: Record<string, unknown> = { ...obj };
@@ -44,6 +59,7 @@ function parseDate(s: string | null): Date | null {
 function sourceFromPlatform(p: string | null): string | null {
   if (!p) return null;
   const v = p.toLowerCase();
+  if (v === "site" || v === "web") return "Site web";
   if (v.includes("insta") || v === "ig") return "Instagram Lead Ads";
   if (v.includes("face") || v === "fb") return "Facebook Lead Ads";
   return null;
@@ -69,6 +85,9 @@ export async function POST(req: Request) {
     return Response.json({ error: "JSON invalide" }, { status: 400 });
   }
   const data = flattenFieldData(body);
+  // Formulaire du site pergolab.fr : « installation » = par un installateur /
+  // en autonomie (pas une date) et le modèle arrive en « produit » / « audience ».
+  const site = /^(site|web)$/i.test(pick(data, ["platform", "plateforme"]) ?? "");
 
   // 3) Normalisation des champs.
   const prenom = pick(data, ["first_name", "prenom", "prénom"]);
@@ -149,7 +168,7 @@ export async function POST(req: Request) {
       campagne: pick(data, ["campagne", "campaign_name", "campaign", "ad_name", "adset_name"]),
       typeProjet: pick(data, ["typeProjet", "type_projet", "type de projet", "type_de_projet", "projet"]),
       dimensions: pick(data, ["dimensions", "dimension", "taille"]),
-      gamme: pick(data, ["gamme"]),
+      gamme: pick(data, ["gamme", ...(site ? ["produit", "audience"] : [])]),
       // Le CP arrive parfois en nombre (« 06000 » → 6000) : on remet le zéro de tête.
       codePostal: normaliserCodePostal(
         pick(data, ["codePostal", "code_postal", "code postal", "zip", "postal_code", "cp"]),
@@ -162,7 +181,13 @@ export async function POST(req: Request) {
         "horaire",
         "disponibilite",
       ]),
-      dateInstallation: pick(data, ["dateInstallation", "date_installation", "installation", "delai", "délai"]),
+      dateInstallation: pick(data, [
+        "dateInstallation",
+        "date_installation",
+        ...(site ? [] : ["installation"]),
+        "delai",
+        "délai",
+      ]),
       rawPayload: body,
     })
     .returning({ id: leads.id });

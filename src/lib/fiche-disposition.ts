@@ -50,6 +50,8 @@ export type EtatFiche = {
   metreSaisi: boolean;
   validation: { statut: string; docageStatut: string | null } | null;
   docageActif: boolean;
+  /** Lead du formulaire du site : sa demande détaillée passe en tête. */
+  demandeSite: boolean;
   fabricantDepose: boolean;
   dates: {
     metre: string | null;
@@ -300,5 +302,11 @@ export function dispositionFiche(e: EtatFiche): Disposition {
   const ouverts: CleBloc[] = ["coordonnees"];
   if (devisEnJeu) ouverts.push("devis");
   else ouverts.push("meta");
+  if (e.demandeSite) {
+    // Ce que le client a configuré / écrit sur le site : l'accroche de l'appel.
+    contexte.splice(contexte.indexOf("meta"), 1);
+    contexte.unshift("meta");
+    ouverts.push("meta");
+  }
   return { priorite: [], contexte, ouverts, aFaire: aFaireProspect(e).slice(0, 3), notes: true, limiteFil: 12 };
 }

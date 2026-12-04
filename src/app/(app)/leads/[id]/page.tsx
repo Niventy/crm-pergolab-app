@@ -50,14 +50,15 @@ import { dispositionFiche, type CleBloc } from "@/lib/fiche-disposition";
 import { NoteComposer } from "./note-composer";
 import { handleOf } from "./mentions";
 import { FilActivite, type FilItem } from "./fil-activite";
-import { MetaReponses, extraireReponsesMeta } from "./meta-reponses";
+import { MetaReponses, estLeadSite, extraireReponsesMeta } from "./meta-reponses";
 import { EspaceClient } from "./espace-client";
 import { lienActif } from "@/lib/espace-client";
 import { lireSchemaEnregistre, type DetailsClient } from "@/lib/schema-production";
 import { emailDisponible, stockageClientDisponible } from "@/lib/espace-client-config";
 import { MetreForm } from "./metre-form";
 import { ValidationChantier } from "./validation-chantier";
-import { dernierSchemaFabricant, docageModeTest, mobileFr } from "@/lib/signature-docage";
+import { dernierSchemaFabricant, docageModeTest, mobileFr, synchroniserSignature } from "@/lib/signature-docage";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { docageConfigure } from "@/lib/docage";
 import { getOptionsConfigurateur } from "@/app/(app)/reglages/actions";
 import { donneesConfigurateur, etatValidation } from "@/lib/chantier-validation-server";
@@ -152,7 +153,7 @@ export default async function LeadPage({
       ? [sql`regexp_replace(regexp_replace(coalesce(${leadsTable.telephone}, ''), '\\D', '', 'g'), '^33', '0') = ${telDigits}`]
       : []),
   ];
-  const [facturation, autresFiches, accesEspace, etatSchema, schemaFabricant] = await Promise.all([
+  const [facturation, autresFiches, accesEspace, etatSchemaLu, schemaFabricant] = await Promise.all([
     isClient ? etatFacturation(lead.id) : Promise.resolve(null),
     identites.length
       ? db.query.leads.findMany({
@@ -166,6 +167,17 @@ export default async function LeadPage({
     isClient ? etatValidation(lead.id) : Promise.resolve(null),
     isClient ? dernierSchemaFabricant(lead.id) : Promise.resolve(null),
   ]);
+  // Signature Docage en cours : on relit le statut à l'ouverture de la fiche
+  // (filet si le webhook n'est pas arrivé) ; signé → PDF signé + preuve joints.
+  let etatSchema = etatSchemaLu;
+  if (etatSchema?.courante?.docageStatut === "en_cours" && docageConfigure()) {
+    try {
+      await synchroniserSignature(etatSchema.courante.id, supabaseAdmin() ?? supabase, user?.id ?? null);
+      etatSchema = await etatValidation(lead.id);
+    } catch (e) {
+      console.error("[fiche] synchronisation Docage", e);
+    }
+  }
   const validation = etatSchema?.courante ?? null;
   // Options du configurateur, seulement si l'ADV peut corriger (schéma « à vérifier »).
   // Données du configurateur pour l'équipe : préparer le plan (avant le client) ou
@@ -268,6 +280,7 @@ export default async function LeadPage({
     (f) => f.type === "solde" && f.statut !== "supprimee",
   );
   const reponsesMeta = extraireReponsesMeta(lead.rawPayload);
+  const leadSite = estLeadSite(lead.rawPayload);
 
   // ----- Disposition selon l'étape (blocs ouverts / ordre / À faire) -----
   const devisEnvoye = lead.echanges.find((e) => e.type === "devis_envoye");
@@ -292,6 +305,7 @@ export default async function LeadPage({
     metreSaisi: metreComplet(metre),
     validation: validation ? { statut: validation.statut, docageStatut: validation.docageStatut } : null,
     docageActif: docageConfigure(),
+    demandeSite: leadSite && reponsesMeta.length > 0,
     fabricantDepose: !!schemaFabricant,
     dates: {
       metre: lead.dateMetre,
@@ -564,10 +578,11 @@ export default async function LeadPage({
   const metaBloc =
     !isClient && reponsesMeta.length > 0 ? (
       <Bloc
-        titre="Réponses du formulaire Meta"
+        titre={leadSite ? "Demande sur pergolab.fr" : "Réponses du formulaire Meta"}
         compteur={reponsesMeta.length}
         ouvert={ouvre("meta")}
-        resume={`${reponsesMeta.length} réponse${reponsesMeta.length > 1 ? "s" : ""}`}
+        resume={reponsesMeta.find((r) => r.texte)?.valeur ?? `${reponsesMeta.length} réponse${reponsesMeta.length > 1 ? "s" : ""}`}
+        accent={leadSite}
       >
         <MetaReponses payload={lead.rawPayload} />
       </Bloc>
