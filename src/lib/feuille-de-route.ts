@@ -49,7 +49,7 @@ export function feuilleDeRoute(f: {
   const validee =
     f.validation?.statut === "signee" || (atteint(STAGE.COMMANDE_FOURNISSEUR) && !f.configurationOuverte);
   const livre = !!f.dateLivraisonReelle && f.dateLivraisonReelle <= f.today;
-  const livree = livre || atteint(STAGE.POSE_PLANIFIEE);
+  const livree = livre || atteint(STAGE.POSE_A_PLANIFIER);
   const posee = atteint(STAGE.POSEE);
 
   return [

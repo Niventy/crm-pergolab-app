@@ -68,11 +68,17 @@ Téléphonique (`rdv_telephonique` : « RDV fixé » type **Téléphone** sur la
 « RDV à reprogrammer » depuis RDV Téléphonique y déplace la fiche ; file RDV du Planning ; sans commentaire
 obligatoire) · Devis à envoyer · Projet à venir (`projet_a_venir`, projet plus tard : hors
 file « sommeil » du Planning, remonte via sa relance) · Hors Zone KO (perdue) · Non qualifié KO (perdue).
-CYCLE 2 Devis & closing : Rendez-vous · Devis envoyé (`devis_envoye`) · Signée
+CYCLE 2 Devis & closing : Rendez-vous · En attente de signature (`devis_envoye`) · Signée
 (`signee`, gagnée, passage) · KO (perdue).
-CYCLE 3 Chantier (fiche = CLIENT, statut gagnée) : À métrer (`a_metrer`) · Métré
-réalisé · Commande fournisseur · En livraison · Pose planifiée · Posée · SAV ·
+CYCLE 3 Client (fiche = CLIENT, statut gagnée, migration 0056 du 04/12/2026) : Acompte en attente
+(`acompte_attente`) · À métrer (`a_metrer`) · Schéma à valider (`metre_realise`) · Commande fournisseur ·
+En livraison · Pose à planifier (`pose_a_planifier`) · Pose planifiée · Posée · Terminé (`termine`) · SAV ·
 Annulée (`annulee`, perdue — commande annulée après signature).
+Signature → « Acompte en attente » (ou « À métrer » si un paiement existe déjà, `etapeEffective(stage, leadId)`).
+Passages AUTOMATIQUES (`avancerSelonDonnees`, pipeline-server.ts, journalisés, jamais en arrière) :
+1er paiement → À métrer · date de pose saisie en « Pose à planifier » → Pose planifiée · Posée + tout
+encaissé (TTC) → Terminé. Commande fournisseur = MANUELLE (pilule « Commande passée ») ; pilule
+« Livré » → Pose à planifier.
 Passage en « Signée » (Kanban, rail de la fiche) ⇒ la DATE RÉELLE de signature est demandée (défaut aujourd'hui,
 pas dans le futur, `dateSignatureValide`) : elle range le CA dans le bon mois (avant : date du jour d'office).
 Étape perdue ⇒ raison de perte obligatoire (`leads.raison_perte`), SAUF : Hors Zone KO = aucune

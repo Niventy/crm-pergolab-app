@@ -89,7 +89,7 @@ export async function updateLead(leadId: string, data: LeadEditInput) {
       .where(eq(stages.id, stageId))
       .limit(1);
     if (demandee) {
-      const stage = await etapeEffective(demandee);
+      const stage = await etapeEffective(demandee, leadId);
       stageId = stage.id;
       statut = demandee.isGagnee ? "gagnee" : statutPourStage(stage);
     }

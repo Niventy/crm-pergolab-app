@@ -23,20 +23,24 @@ const DEFAULT_STAGES = [
   { nom: "Non qualifié KO", position: 9, couleur: "#9f1239", cycle: 1, isGagnee: false, isPerdue: true },
   // Cycle 2 — devis & closing.
   { nom: "Rendez-vous", position: 10, couleur: "#8b5cf6", cycle: 2, isGagnee: false, isPerdue: false },
-  { nom: "Devis envoyé", position: 11, couleur: "#0ea5e9", cycle: 2, isGagnee: false, isPerdue: false },
+  { nom: "En attente de signature", position: 11, couleur: "#0ea5e9", cycle: 2, isGagnee: false, isPerdue: false },
   { nom: "Signée", position: 12, couleur: "#22c55e", cycle: 2, isGagnee: true, isPerdue: false },
   { nom: "KO", position: 13, couleur: "#ef4444", cycle: 2, isGagnee: false, isPerdue: true },
-  // Cycle 3 — pose & technique (après signature). Le statut « gagnée » reste.
-  { nom: "À métrer", position: 14, couleur: "#a855f7", cycle: 3, isGagnee: false, isPerdue: false },
-  { nom: "Métré réalisé", position: 15, couleur: "#8b5cf6", cycle: 3, isGagnee: false, isPerdue: false },
-  { nom: "Commande fournisseur", position: 16, couleur: "#6366f1", cycle: 3, isGagnee: false, isPerdue: false },
-  { nom: "En livraison", position: 17, couleur: "#0ea5e9", cycle: 3, isGagnee: false, isPerdue: false },
-  { nom: "Pose planifiée", position: 18, couleur: "#14b8a6", cycle: 3, isGagnee: false, isPerdue: false },
-  { nom: "Posée", position: 19, couleur: "#22c55e", cycle: 3, isGagnee: false, isPerdue: false },
-  { nom: "SAV", position: 20, couleur: "#f59e0b", cycle: 3, isGagnee: false, isPerdue: false },
+  // Cycle 3 — client (après signature). Le statut « gagnée » reste.
+  { nom: "Acompte en attente", position: 14, couleur: "#f59e0b", cycle: 3, isGagnee: false, isPerdue: false },
+  { nom: "À métrer", position: 15, couleur: "#a855f7", cycle: 3, isGagnee: false, isPerdue: false },
+  // Code metre_realise : validation + signature du schéma de production.
+  { nom: "Schéma à valider", position: 16, couleur: "#8b5cf6", cycle: 3, isGagnee: false, isPerdue: false },
+  { nom: "Commande fournisseur", position: 17, couleur: "#6366f1", cycle: 3, isGagnee: false, isPerdue: false },
+  { nom: "En livraison", position: 18, couleur: "#0ea5e9", cycle: 3, isGagnee: false, isPerdue: false },
+  { nom: "Pose à planifier", position: 19, couleur: "#0891b2", cycle: 3, isGagnee: false, isPerdue: false },
+  { nom: "Pose planifiée", position: 20, couleur: "#14b8a6", cycle: 3, isGagnee: false, isPerdue: false },
+  { nom: "Posée", position: 21, couleur: "#22c55e", cycle: 3, isGagnee: false, isPerdue: false },
+  { nom: "Terminé", position: 22, couleur: "#15803d", cycle: 3, isGagnee: false, isPerdue: false },
+  { nom: "SAV", position: 23, couleur: "#f59e0b", cycle: 3, isGagnee: false, isPerdue: false },
   // Commande annulée après signature (rétractation, refus de financement…) :
   // la fiche repasse « perdue » et sort du CA, sans revenir en prospection.
-  { nom: "Annulée", position: 21, couleur: "#dc2626", cycle: 3, isGagnee: false, isPerdue: true },
+  { nom: "Annulée", position: 24, couleur: "#dc2626", cycle: 3, isGagnee: false, isPerdue: true },
 ];
 
 async function main() {

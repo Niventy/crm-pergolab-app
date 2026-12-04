@@ -204,7 +204,18 @@ function aFaireClient(e: EtatFiche): AFaire[] {
     out.push({ titre: "Marquer le devis signé", detail: "Il fixe le montant et la facturation.", href: "#devis", action: "Devis", ton: "urgent" });
 
   const d = e.dates;
-  if (code === STAGE.A_METRER || code === STAGE.SIGNEE || !code) {
+  let acompteSignale = false;
+  if (code === STAGE.ACOMPTE_ATTENTE) {
+    acompteSignale = true;
+    out.push({
+      titre: "Acompte à encaisser",
+      detail: "Saisissez-le dès réception : la fiche passe seule en « À métrer ».",
+      href: "#paiements",
+      action: "Paiement",
+      ton: "urgent",
+    });
+    if (!d.metre) out.push({ titre: "Proposer une date de métré", detail: "À planifier dès l'acompte reçu.", href: "#chantier", ton: "normal" });
+  } else if (code === STAGE.A_METRER || code === STAGE.SIGNEE || !code) {
     out.push(
       d.metre
         ? {
@@ -220,7 +231,14 @@ function aFaireClient(e: EtatFiche): AFaire[] {
     if (!e.metreSaisi) out.push({ titre: "Saisir le relevé du métré", href: "#metre", action: "Saisir", ton: "urgent" });
     const s = aFaireSchema(e);
     if (s) out.push(s);
-    else out.push({ titre: "Schéma signé : passer commande", detail: "Avancez à « Commande fournisseur ».", ton: "normal" });
+    else
+      out.push({
+        titre: "Schéma signé : passer la commande",
+        detail: "Commande envoyée au fabricant ? Cliquez « Commande passée ».",
+        href: "#avancer",
+        action: "Commande passée",
+        ton: "urgent",
+      });
   } else if (code === STAGE.COMMANDE_FOURNISSEUR || code === STAGE.EN_LIVRAISON) {
     const s = e.validation?.statut === "signee" ? null : aFaireSchema(e);
     if (s) out.push({ ...s, detail: "Commande sans schéma signé : à régulariser.", ton: "urgent" });
@@ -230,6 +248,16 @@ function aFaireClient(e: EtatFiche): AFaire[] {
         : { titre: "Renseigner la date de livraison", href: "#chantier", action: "Chantier", ton: "normal" },
     );
     if (!d.posePrevue) out.push({ titre: "Planifier la pose", href: "#chantier", action: "Planifier", ton: "normal" });
+  } else if (code === STAGE.POSE_A_PLANIFIER) {
+    out.push({
+      titre: "Fixer la date de pose",
+      detail: "La pergola est livrée : la date saisie fait passer la fiche en « Pose planifiée ».",
+      href: "#chantier",
+      action: "Planifier",
+      ton: "urgent",
+    });
+  } else if (code === STAGE.TERMINE) {
+    out.push({ titre: "Chantier terminé et soldé", detail: "Pensez à demander un avis client.", ton: "ok" });
   } else if (code === STAGE.POSE_PLANIFIEE) {
     out.push(
       d.posePrevue
@@ -244,7 +272,7 @@ function aFaireClient(e: EtatFiche): AFaire[] {
   if (e.ttc == null) out.push({ titre: "Montant TTC inconnu", detail: "Marquez le devis signé.", href: "#devis", ton: "urgent" });
   else {
     const reste = Math.round((e.ttc - e.encaisse) * 100) / 100;
-    if (e.encaisse <= 0) out.push({ titre: "Acompte à encaisser", href: "#paiements", action: "Paiement", ton: "urgent" });
+    if (e.encaisse <= 0 && !acompteSignale) out.push({ titre: "Acompte à encaisser", href: "#paiements", action: "Paiement", ton: "urgent" });
     else if (reste > 0 && (code === STAGE.POSEE || code === STAGE.SAV))
       out.push({ titre: `Solde à encaisser : ${reste.toLocaleString("fr-FR", { minimumFractionDigits: 2 })} €`, href: "#paiements", action: "Paiement", ton: "urgent" });
   }
@@ -256,13 +284,16 @@ function aFaireClient(e: EtatFiche): AFaire[] {
 // ---------------------------------------------------------------- disposition
 
 const PRIORITE_CLIENT: Record<string, CleBloc[]> = {
-  [STAGE.SIGNEE]: ["metre", "chantier", "espace"],
+  [STAGE.SIGNEE]: ["paiements", "devis", "espace"],
+  [STAGE.ACOMPTE_ATTENTE]: ["paiements", "devis", "espace"],
   [STAGE.A_METRER]: ["metre", "chantier", "espace"],
   [STAGE.METRE_REALISE]: ["espace", "metre"],
   [STAGE.COMMANDE_FOURNISSEUR]: ["espace", "chantier"],
   [STAGE.EN_LIVRAISON]: ["chantier", "espace"],
+  [STAGE.POSE_A_PLANIFIER]: ["chantier", "espace"],
   [STAGE.POSE_PLANIFIEE]: ["chantier", "espace"],
   [STAGE.POSEE]: ["paiements", "factures", "chantier"],
+  [STAGE.TERMINE]: ["documents", "garanties"],
   [STAGE.SAV]: ["garanties", "documents", "chantier"],
   [STAGE.ANNULEE]: ["paiements", "factures"],
 };

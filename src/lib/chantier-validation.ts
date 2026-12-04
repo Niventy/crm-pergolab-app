@@ -218,12 +218,15 @@ export function adresseChantier(l: {
 
 // Rang des étapes chantier (cycle 3), pour « a atteint X ».
 export const ORDRE_CHANTIER: string[] = [
+  STAGE.ACOMPTE_ATTENTE,
   STAGE.A_METRER,
   STAGE.METRE_REALISE,
   STAGE.COMMANDE_FOURNISSEUR,
   STAGE.EN_LIVRAISON,
+  STAGE.POSE_A_PLANIFIER,
   STAGE.POSE_PLANIFIEE,
   STAGE.POSEE,
+  STAGE.TERMINE,
   STAGE.SAV,
 ];
 

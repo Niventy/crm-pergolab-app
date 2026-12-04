@@ -9,7 +9,7 @@ import { currentUserId } from "@/lib/current-user";
 import { notifier } from "@/lib/notifications";
 import { accepterDevis, autoAccepterDevisSiUnique, recalculerMontantsSignes } from "@/lib/devis-accepte";
 import { commentaireRequisPour, dateSignatureValide, raisonAutoPour, statutPourStage, STAGE, type StageCode } from "@/lib/pipeline";
-import { etapeEffective, libelleDeplacement, stageParCode } from "@/lib/pipeline-server";
+import { avancerSelonDonnees, etapeEffective, libelleDeplacement, stageParCode } from "@/lib/pipeline-server";
 import { avertissementSchema } from "@/lib/chantier-validation-server";
 
 type RaisonPerte =
@@ -90,7 +90,8 @@ export async function logActivite(
   const CIBLE_PAR_PILULE: Record<string, StageCode> = {
     metre: STAGE.METRE_REALISE,
     commande: STAGE.COMMANDE_FOURNISSEUR,
-    livre: STAGE.POSE_PLANIFIEE,
+    // Livré : la date de pose reste à fixer (« Pose planifiée » quand elle l'est).
+    livre: STAGE.POSE_A_PLANIFIER,
     pose: STAGE.POSEE,
   };
   const cibleCode = CIBLE_PAR_PILULE[type];
@@ -122,6 +123,8 @@ export async function logActivite(
   }
 
   await db.update(leads).set(updates).where(eq(leads.id, leadId));
+  // Posé et déjà soldé → « Terminé » ; livré avec une date de pose → « Pose planifiée ».
+  if (cibleCode) await avancerSelonDonnees(leadId, userId);
 
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/kanban");
@@ -206,7 +209,7 @@ export async function changerEtape(
   }
 
   // « Signée » ⇒ chantier démarré sur la 1ʳᵉ étape du cycle 3.
-  const stage = await etapeEffective(demandee);
+  const stage = await etapeEffective(demandee, leadId);
   const statut = demandee.isGagnee ? "gagnee" : statutPourStage(stage);
 
   await db
@@ -675,9 +678,12 @@ export async function saveChantier(leadId: string, data: ChantierInput) {
     type: "modification",
     contenu: `Chantier : ${changed.join(", ")}`,
   });
+  // Date de pose fixée sur une fiche « Pose à planifier » → « Pose planifiée ».
+  await avancerSelonDonnees(leadId, userId);
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/clients", "layout");
   revalidatePath("/aujourdhui");
+  revalidatePath("/planning");
   return { ok: true as const, error: null, changed };
 }
 

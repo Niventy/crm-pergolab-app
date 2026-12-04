@@ -1,5 +1,5 @@
 // Règles du pipeline côté serveur (accès DB).
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { devis, echanges, leads, stages, type Stage } from "@/db/schema";
 import { CYCLE_CHANTIER, STAGE, type StageCode } from "@/lib/pipeline";
@@ -25,11 +25,22 @@ export async function stageEntree(): Promise<Stage | null> {
 }
 
 // « Signée » est une étape de PASSAGE : la fiche devient un client et démarre
-// aussitôt le chantier sur la 1ʳᵉ étape du cycle 3 (« À métrer »). Avant, elle
-// restait sur « Signée » (cycle 2) : rail client vide, pilules du mauvais cycle,
-// « — hors chantier — » dans le tableau, jusqu'à une action manuelle.
-export async function etapeEffective(stage: Stage): Promise<Stage> {
+// aussitôt le parcours client — « Acompte en attente », ou « À métrer » si un
+// paiement est déjà enregistré (leadId fourni). Avant (jusqu'au 04/12/2026) :
+// directement « À métrer », sans attendre l'acompte.
+export async function etapeEffective(stage: Stage, leadId?: string): Promise<Stage> {
   if (!stage.isGagnee) return stage;
+  if (leadId) {
+    const [l] = await db
+      .select({ enc: sql<string>`coalesce(${leads.acompteEncaisse}, 0) + coalesce(${leads.paiementEspece}, 0)` })
+      .from(leads)
+      .where(eq(leads.id, leadId))
+      .limit(1);
+    if (l && Number(l.enc) > 0) {
+      const metre = await stageParCode(STAGE.A_METRER);
+      if (metre) return metre;
+    }
+  }
   const [premiere] = await db
     .select()
     .from(stages)
@@ -37,6 +48,54 @@ export async function etapeEffective(stage: Stage): Promise<Stage> {
     .orderBy(asc(stages.position))
     .limit(1);
   return premiere ?? stage;
+}
+
+// Passages AUTOMATIQUES du parcours client, déduits des données (jamais en
+// arrière, journalisés) — appelés après un paiement, une pilule ou une date :
+//   Acompte en attente + 1er paiement        → À métrer
+//   Pose à planifier   + date de pose prévue → Pose planifiée
+//   Posée              + tout encaissé (TTC) → Terminé
+// La commande fournisseur reste MANUELLE (pilule « Commande passée »).
+export async function avancerSelonDonnees(leadId: string, userId: string | null): Promise<string | null> {
+  const [l] = await db
+    .select({
+      statut: leads.statut,
+      code: stages.code,
+      ttc: leads.montantTtc,
+      enc: sql<string>`coalesce(${leads.acompteEncaisse}, 0) + coalesce(${leads.paiementEspece}, 0)`,
+      posePrevue: leads.datePosePrevue,
+    })
+    .from(leads)
+    .leftJoin(stages, eq(stages.id, leads.stageId))
+    .where(eq(leads.id, leadId))
+    .limit(1);
+  if (!l || l.statut !== "gagnee") return null;
+  const enc = Number(l.enc);
+  const ttc = l.ttc != null ? Number(l.ttc) : null;
+
+  let cible: StageCode | null = null;
+  let raison = "";
+  if (l.code === STAGE.ACOMPTE_ATTENTE && enc > 0) {
+    cible = STAGE.A_METRER;
+    raison = "acompte reçu";
+  } else if (l.code === STAGE.POSE_A_PLANIFIER && l.posePrevue) {
+    cible = STAGE.POSE_PLANIFIEE;
+    raison = "date de pose fixée";
+  } else if (l.code === STAGE.POSEE && ttc != null && ttc > 0 && enc >= ttc - 0.01) {
+    cible = STAGE.TERMINE;
+    raison = "posé et soldé";
+  }
+  if (!cible) return null;
+  const s = await stageParCode(cible);
+  if (!s) return null;
+  await db.update(leads).set({ stageId: s.id, updatedAt: new Date() }).where(eq(leads.id, leadId));
+  await db.insert(echanges).values({
+    leadId,
+    userId,
+    type: "etape",
+    contenu: `Déplacé automatiquement en « ${s.nom} » (${raison})`,
+  });
+  return s.nom;
 }
 
 // Libellé du déplacement pour le journal d'activité.

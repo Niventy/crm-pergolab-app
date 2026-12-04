@@ -27,7 +27,7 @@ export async function updateLeadStage(leadId: string, stageId: string, opts: { d
   if (!demandee) {
     return { error: "Étape introuvable." };
   }
-  const stage = await etapeEffective(demandee);
+  const stage = await etapeEffective(demandee, leadId);
 
   // L'étape actuelle (pour ne pas journaliser un faux déplacement).
   const [avant] = await db

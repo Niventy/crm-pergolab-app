@@ -842,7 +842,7 @@ export default async function LeadPage({
           <div className="space-y-4 lg:col-span-3">
             {!lead.deletedAt ? <AFaireMaintenant items={disp.aFaire} /> : null}
 
-            <Card className="border-l-4 border-l-primary">
+            <Card id="avancer" className="scroll-mt-4 border-l-4 border-l-primary">
               <CardHeader className="pb-2">
                 <CardTitle className="text-base font-semibold text-foreground">
                   {isClient ? "Faire avancer le chantier" : "Travailler ce prospect"}

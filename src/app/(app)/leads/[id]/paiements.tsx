@@ -78,7 +78,7 @@ export function Paiements({
     start(async () => {
       const r = await addPaiement(leadId, { date, montant, mode, reference });
       if (r.ok) {
-        toast.success("Paiement enregistré");
+        toast.success("Paiement enregistré", r.etape ? { description: `Fiche passée en « ${r.etape} »` } : undefined);
         setOpen(false);
         setMontant("");
         setReference("");

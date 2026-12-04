@@ -39,12 +39,18 @@ export const STAGE = {
   DEVIS_ENVOYE: "devis_envoye",
   SIGNEE: "signee",
   KO: "ko",
+  // Signé, acompte pas encore reçu : 1ʳᵉ étape client (le 1er paiement → À métrer).
+  ACOMPTE_ATTENTE: "acompte_attente",
   A_METRER: "a_metrer",
   METRE_REALISE: "metre_realise",
   COMMANDE_FOURNISSEUR: "commande_fournisseur",
   EN_LIVRAISON: "en_livraison",
+  // Livré, date de pose pas encore fixée.
+  POSE_A_PLANIFIER: "pose_a_planifier",
   POSE_PLANIFIEE: "pose_planifiee",
   POSEE: "posee",
+  // Posé ET tout encaissé (automatique au paiement du solde).
+  TERMINE: "termine",
   SAV: "sav",
   ANNULEE: "annulee",
 } as const;
@@ -64,14 +70,19 @@ export const STAGE_CODE_PAR_NOM: Record<string, StageCode> = {
   "Non qualifié KO": STAGE.NON_QUALIFIE_KO,
   "Rendez-vous": STAGE.RENDEZ_VOUS,
   "Devis envoyé": STAGE.DEVIS_ENVOYE,
+  "En attente de signature": STAGE.DEVIS_ENVOYE,
   Signée: STAGE.SIGNEE,
   KO: STAGE.KO,
+  "Acompte en attente": STAGE.ACOMPTE_ATTENTE,
   "À métrer": STAGE.A_METRER,
   "Métré réalisé": STAGE.METRE_REALISE,
+  "Schéma à valider": STAGE.METRE_REALISE,
   "Commande fournisseur": STAGE.COMMANDE_FOURNISSEUR,
   "En livraison": STAGE.EN_LIVRAISON,
+  "Pose à planifier": STAGE.POSE_A_PLANIFIER,
   "Pose planifiée": STAGE.POSE_PLANIFIEE,
   Posée: STAGE.POSEE,
+  Terminé: STAGE.TERMINE,
   SAV: STAGE.SAV,
   Annulée: STAGE.ANNULEE,
 };

@@ -8,6 +8,7 @@ import { currentUserId } from "@/lib/current-user";
 import { r2 } from "@/lib/devis-calc";
 import { formatEurosCents, formatDate } from "@/lib/format";
 import { MODES_PAIEMENT } from "./paiements-meta";
+import { avancerSelonDonnees } from "@/lib/pipeline-server";
 
 // (un fichier « use server » ne peut exporter que des fonctions async → les
 // constantes vivent dans paiements-meta.ts)
@@ -74,8 +75,14 @@ export async function addPaiement(
       MODES_PAIEMENT.find((m) => m.value === mode)?.label ?? mode
     })${data.reference?.trim() ? ` · ${data.reference.trim()}` : ""}`,
   });
+  // Acompte reçu → « À métrer » ; posé + soldé → « Terminé » (journalisé).
+  const etape = await avancerSelonDonnees(leadId, userId);
+  if (etape) {
+    revalidatePath("/kanban");
+    revalidatePath("/planning");
+  }
   revalider(leadId);
-  return { ok: true as const, error: null };
+  return { ok: true as const, error: null, etape };
 }
 
 export async function deletePaiement(leadId: string, id: string) {
