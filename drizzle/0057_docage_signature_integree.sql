@@ -1,0 +1,1 @@
+ALTER TABLE "validations_chantier" ADD COLUMN "docage_member_id" text;

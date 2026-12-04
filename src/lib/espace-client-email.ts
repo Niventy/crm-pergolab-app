@@ -27,6 +27,22 @@ function htmlEmail(prenom: string, url: string, conseiller: string | null) {
 </div>`;
 }
 
+/** Lien d'accès actif de la fiche, créé s'il n'existe pas. */
+export async function assurerLienAcces(leadId: string, userId: string | null) {
+  const actif = await lienActif(leadId);
+  if (actif) return actif;
+  const [cree] = await db
+    .insert(accesClient)
+    .values({
+      leadId,
+      jeton: nouveauJeton(),
+      createdBy: userId,
+      expiresAt: new Date(Date.now() + DUREE_LIEN_JOURS * 86_400_000),
+    })
+    .returning();
+  return cree;
+}
+
 export async function envoyerLienAcces(opts: {
   leadId: string;
   origin: string; // https://crm.… (sans / final)
@@ -56,18 +72,7 @@ export async function envoyerLienAcces(opts: {
     : (responsable?.email ? await resolveSender(responsable.email) : null) ?? (await resolveSender(null));
   if (!account) return { ok: false, error: "Aucun expéditeur Gmail configuré pour ton compte." };
 
-  let acces = await lienActif(lead.id);
-  if (!acces) {
-    [acces] = await db
-      .insert(accesClient)
-      .values({
-        leadId: lead.id,
-        jeton: nouveauJeton(),
-        createdBy: opts.depuisFiche?.userId ?? null,
-        expiresAt: new Date(Date.now() + DUREE_LIEN_JOURS * 86_400_000),
-      })
-      .returning();
-  }
+  const acces = await assurerLienAcces(lead.id, opts.depuisFiche?.userId ?? null);
 
   const prenom = lead.nom.trim().replace(/\s+/g, " ");
   const r = await envoyerGmail({

@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { leads as leadsTable } from "@/db/schema";
 import { createClient } from "@/lib/supabase/server";
 import { isAdmin } from "@/lib/current-user";
-import { resolveSender } from "@/lib/email-sender";
+import { gmailDisponible, resolveSender } from "@/lib/email-sender";
 import { etatFacturation } from "@/lib/facturation";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,7 +57,13 @@ import { lireSchemaEnregistre, type DetailsClient } from "@/lib/schema-productio
 import { emailDisponible, stockageClientDisponible } from "@/lib/espace-client-config";
 import { MetreForm } from "./metre-form";
 import { ValidationChantier } from "./validation-chantier";
-import { dernierSchemaFabricant, docageModeTest, mobileFr, synchroniserSignature } from "@/lib/signature-docage";
+import {
+  CATEGORIES_NON_PARTAGEABLES,
+  dernierSchemaFabricant,
+  docageModeTest,
+  mobileFr,
+  synchroniserSignature,
+} from "@/lib/signature-docage";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { docageConfigure } from "@/lib/docage";
 import { getOptionsConfigurateur } from "@/app/(app)/reglages/actions";
@@ -167,6 +173,9 @@ export default async function LeadPage({
     isClient ? etatValidation(lead.id) : Promise.resolve(null),
     isClient ? dernierSchemaFabricant(lead.id) : Promise.resolve(null),
   ]);
+  // Signature dans l'espace client possible = MA boîte Gmail est connectée (l'email part de chez moi).
+  const gmailPourSignature =
+    isClient && docageConfigure() && (await gmailDisponible()) ? !!(await resolveSender(user?.email ?? null)) && !!user?.email : false;
   // Signature Docage en cours : on relit le statut à l'ouverture de la fiche
   // (filet si le webhook n'est pas arrivé) ; signé → PDF signé + preuve joints.
   let etatSchema = etatSchemaLu;
@@ -720,6 +729,12 @@ export default async function LeadPage({
                   test: docageModeTest(),
                   statut: validation?.docageStatut ?? null,
                   envoyeLe: validation?.docageEnvoyeAt?.toISOString() ?? null,
+                  integre: !!validation?.docageMemberId,
+                  integrePossible: gmailPourSignature,
+                  espaceLien: accesEspace ? `/espace/${accesEspace.jeton}` : null,
+                  documents: lead.documents
+                    .filter((d) => !CATEGORIES_NON_PARTAGEABLES.includes(d.categorie ?? "") && d.categorie !== "visite_technique")
+                    .map((d) => ({ id: d.id, nom: d.nom, partage: d.partage })),
                 }}
                 fabricant={
                   schemaFabricant

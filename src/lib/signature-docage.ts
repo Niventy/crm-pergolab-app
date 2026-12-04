@@ -1,13 +1,21 @@
 // Signature électronique du schéma de production via Docage — SERVEUR UNIQUEMENT.
-// Utilisé par les actions de la fiche (`signature-actions.ts`) et par le webhook
-// public (`/api/docage/webhook`). Les emails au client partent de Docage, depuis
-// le compte email connecté dans Docage (boîte du conseiller), modèle Pergolab.
+// Utilisé par les actions de la fiche (`signature-actions.ts`), le webhook public
+// (`/api/docage/webhook`) et le retour de signature de l'espace client.
+//
+// Deux modes :
+// • INTÉGRÉ (défaut dès qu'une boîte Gmail d'envoi est connectée) : Docage
+//   n'envoie AUCUN email ; le CRM envoie l'email Pergolab « Votre schéma est prêt
+//   à signer » vers l'espace client, où la page de signature Docage est affichée
+//   dans un iframe (`docage_member_id`). Docage renvoie ensuite vers
+//   `/espace/signature-retour` qui relit le statut. Seul le code de confirmation
+//   (SMS / email) vient encore de Docage.
+// • INVITATION DOCAGE (repli sans Gmail) : email d'invitation Docage personnalisé.
 //
 // Statuts : la validation reste « approuvee » pendant la signature ; les colonnes
 // `docage_*` suivent le parcours ; « signee » quand Docage dit « Done » (PDF signé
 // + preuve joints automatiquement).
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { db } from "@/db";
 import { documents, echanges, leads, validationsChantier } from "@/db/schema";
@@ -19,6 +27,7 @@ import {
   creerParcoursSignature,
   docageConfigure,
   DocageError,
+  membreSignataire,
   relancerParcours,
   statutParcours,
   telechargerDocument,
@@ -26,6 +35,9 @@ import {
   type StatutDocage,
 } from "@/lib/docage";
 import { notifier } from "@/lib/notifications";
+import { resolveSender } from "@/lib/email-sender";
+import { escapeHtml, envoyerGmail } from "@/lib/gmail";
+import { assurerLienAcces } from "@/lib/espace-client-email";
 
 export const CATEGORIE_SCHEMA_FABRICANT = "schema_fabricant";
 const BALISE = "{{TransactionMember[Client]_Signature}}";
@@ -127,8 +139,9 @@ async function deposer(
  */
 export async function envoyerEnSignature(
   leadId: string,
-  acteur: { id: string; nom: string | null },
+  acteur: { id: string; nom: string | null; email: string | null },
   sb: SupabaseClient,
+  opts: { origin: string | null; documentsIds?: string[] } = { origin: null },
 ): Promise<Res> {
   if (!docageConfigure()) return ko("Docage n'est pas configuré (DOCAGE_API_EMAIL / DOCAGE_API_KEY).");
   const courante = await validationCourante(leadId);
@@ -138,11 +151,12 @@ export async function envoyerEnSignature(
   const schema = lireSchemaEnregistre(courante.schema);
   if (!schema) return ko("Schéma illisible.");
   const [lead] = await db
-    .select({ nom: leads.nom, email: leads.email, telephone: leads.telephone })
+    .select({ nom: leads.nom, email: leads.email, telephone: leads.telephone, assignedTo: leads.assignedTo })
     .from(leads)
     .where(eq(leads.id, leadId))
     .limit(1);
   if (!lead) return ko("Fiche introuvable.");
+  if (!lead.email?.includes("@")) return ko("Ajoutez l'email du client sur la fiche.");
   if (!lead.email) return ko("Ajoutez l'email du client sur la fiche : Docage en a besoin pour l'inviter.");
 
   const fabricant = await dernierSchemaFabricant(leadId);
@@ -165,7 +179,12 @@ export async function envoyerEnSignature(
   const pdfId = await deposer(sb, leadId, { bytes, nom: nomPdf, categorie: "schema_a_signer", userId: acteur.id });
 
   const mobile = mobileFr(lead.telephone);
+  const expediteur = opts.origin ? await expediteurPour(acteur.email) : null;
+  const integre = !!(expediteur && opts.origin);
+  const acces = integre ? await assurerLienAcces(leadId, acteur.id) : null;
+
   let ids;
+  let memberId: string | null = null;
   try {
     ids = await creerParcoursSignature({
       nom: `Schéma de production — ${lead.nom} — réf. ${reference}`,
@@ -178,11 +197,23 @@ export async function envoyerEnSignature(
       test: docageModeTest(),
       externalId: courante.id,
       joursAvantExpiration: 15,
-      email: emailInvitation(prenomNom(lead.nom).prenom, mobile ? "SMS" : "email"),
+      ...(integre
+        ? {
+            // Docage remplace {{TransactionMember_Status}} par Signed / Refused.
+            integre: { retourUrl: `${opts.origin}/espace/signature-retour?v=${courante.id}&statut={{TransactionMember_Status}}` },
+          }
+        : { email: emailInvitation(prenomNom(lead.nom).prenom, mobile ? "SMS" : "email") }),
     });
+    // Docage remplace l'identifiant du signataire : on relit le vrai (requis pour l'iframe).
+    if (integre) memberId = await membreSignataire(ids.transactionId);
   } catch (e) {
     console.error("[signature-docage] création", e instanceof DocageError ? `${e.message} ${e.corps}` : e);
     return ko(`Docage a refusé l'envoi${e instanceof DocageError ? ` (${e.status})` : ""}. Réessayez ou joignez le PDF signé à la main.`);
+  }
+  if (integre && !memberId) {
+    // Sans signataire, la page de signature ne peut pas s'afficher : on annule proprement.
+    await annulerParcours(ids.transactionId).catch(() => undefined);
+    return ko("Docage n'a pas renvoyé le signataire : réessayez dans un instant.");
   }
 
   await db
@@ -191,18 +222,158 @@ export async function envoyerEnSignature(
       pdfDocumentId: pdfId,
       docageTransactionId: ids.transactionId,
       docageFileId: ids.fileId,
+      docageMemberId: memberId,
       docageStatut: "en_cours",
       docageEnvoyeAt: new Date(),
       docageEnvoyePar: acteur.id,
     })
     .where(eq(validationsChantier.id, courante.id));
+
+  // Documents joints à l'envoi : partagés dans l'espace client.
+  const joints = await partagerDocuments(leadId, opts.documentsIds ?? []);
+
   await db.insert(echanges).values({
     leadId,
     userId: acteur.id,
     type: "espace_client",
-    contenu: `Schéma de production envoyé en signature électronique (Docage${docageModeTest() ? ", mode TEST" : ""}) à ${lead.email} — code de signature par ${mobile ? `SMS (${mobile})` : "email"} — réf. ${reference}`,
+    contenu: `Schéma de production envoyé en signature électronique (Docage${docageModeTest() ? ", mode TEST" : ""}${
+      integre ? ", signature dans l'espace client" : ""
+    }) à ${lead.email} — code de signature par ${mobile ? `SMS (${mobile})` : "email"} — réf. ${reference}${
+      joints.length ? ` — documents joints : ${joints.join(", ")}` : ""
+    }`,
   });
-  return { ok: true, error: null, message: `Envoyé à ${lead.email}` };
+
+  if (!integre) return { ok: true, error: null, message: `Invitation Docage envoyée à ${lead.email}` };
+  const mail = await emailSignatureClient(leadId, { origin: opts.origin!, jeton: acces!.jeton, acteur, expediteur: expediteur! });
+  if (!mail.ok)
+    return {
+      ok: true,
+      error: null,
+      message: `Signature prête, mais l'email n'est pas parti (${mail.error}) : utilisez « Renvoyer l'email ».`,
+    };
+  return { ok: true, error: null, message: `Email envoyé à ${lead.email} : le client signe depuis son espace` };
+}
+
+/**
+ * Boîte Gmail d'envoi = celle de la personne qui envoie (jamais au nom d'un
+ * collègue, comme les autres emails du CRM). Aucune → invitation Docage.
+ */
+async function expediteurPour(acteurEmail: string | null) {
+  return acteurEmail ? resolveSender(acteurEmail) : null;
+}
+
+/** Catégories techniques jamais proposées comme « documents joints » au client. */
+export const CATEGORIES_NON_PARTAGEABLES = [
+  CATEGORIE_SCHEMA_FABRICANT,
+  "schema_a_signer",
+  "schema_signe",
+  "preuve_signature",
+];
+
+async function partagerDocuments(leadId: string, ids: string[]): Promise<string[]> {
+  if (!ids.length) return [];
+  const docs = await db
+    .select({ id: documents.id, nom: documents.nom, categorie: documents.categorie })
+    .from(documents)
+    .where(and(eq(documents.leadId, leadId), inArray(documents.id, ids)));
+  const ok = docs.filter((d) => !CATEGORIES_NON_PARTAGEABLES.includes(d.categorie ?? ""));
+  if (ok.length)
+    await db
+      .update(documents)
+      .set({ partage: "client" })
+      .where(inArray(documents.id, ok.map((d) => d.id)));
+  return ok.map((d) => d.nom);
+}
+
+function htmlEmailSignature(o: {
+  prenom: string;
+  url: string;
+  canal: string;
+  documents: string[];
+  conseiller: string | null;
+  test: boolean;
+}) {
+  const u = escapeHtml(o.url);
+  const docs = o.documents.length
+    ? `<p style="font-size:15px;line-height:1.5;margin:18px 0 6px">Vous trouverez aussi dans votre espace :</p>
+  <ul style="font-size:14px;line-height:1.6;margin:0 0 8px;padding-left:20px">${o.documents.map((d) => `<li>${escapeHtml(d)}</li>`).join("")}</ul>`
+    : "";
+  return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#1f2937">
+  ${o.test ? `<p style="background:#fef3c7;color:#92400e;padding:8px 12px;border-radius:6px;font-size:13px"><b>TEST</b> — signature sans valeur juridique.</p>` : ""}
+  <p style="font-size:16px">Bonjour ${escapeHtml(o.prenom)},</p>
+  <p style="font-size:15px;line-height:1.5">Suite à la visite de métré, le <b>schéma de production</b> de votre pergola, établi par notre fabricant, est prêt.</p>
+  <p style="font-size:15px;line-height:1.5">Merci de le vérifier attentivement (dimensions, coloris, type de pose, équipements) puis de le <b>signer en ligne</b> depuis votre espace client Pergolab. Un code de confirmation vous sera envoyé par ${escapeHtml(o.canal)}. Votre signature lance la fabrication.</p>
+  <p style="text-align:center;margin:28px 0">
+    <a href="${u}" style="background:#1e3a2f;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 26px;border-radius:8px;display:inline-block;font-size:15px">Vérifier et signer mon schéma</a>
+  </p>
+  ${docs}
+  <p style="font-size:15px;line-height:1.5">Une question ou une modification avant de signer ? Répondez simplement à cet email.</p>
+  <p style="font-size:13px;color:#6b7280;line-height:1.5">Ce lien est personnel, merci de ne pas le transférer. Si le bouton ne fonctionne pas, copiez cette adresse dans votre navigateur :<br><a href="${u}" style="color:#1e3a2f;word-break:break-all">${u}</a></p>
+  <p style="font-size:15px">À très vite,<br>${o.conseiller ? `${escapeHtml(o.conseiller)} — ` : ""}L'équipe Pergolab</p>
+</div>`;
+}
+
+/** Email Pergolab « Votre schéma est prêt à signer » → espace client (#signature). */
+async function emailSignatureClient(
+  leadId: string,
+  o: {
+    origin: string;
+    jeton: string;
+    acteur: { id: string; nom: string | null; email: string | null };
+    expediteur: NonNullable<Awaited<ReturnType<typeof resolveSender>>>;
+    relance?: boolean;
+  },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const [lead] = await db
+    .select({ nom: leads.nom, email: leads.email, telephone: leads.telephone })
+    .from(leads)
+    .where(eq(leads.id, leadId))
+    .limit(1);
+  if (!lead?.email) return { ok: false, error: "pas d'email client" };
+  const partages = await db
+    .select({ nom: documents.nom, categorie: documents.categorie })
+    .from(documents)
+    .where(and(eq(documents.leadId, leadId), eq(documents.partage, "client")));
+  const docs = partages.filter((d) => !CATEGORIES_NON_PARTAGEABLES.includes(d.categorie ?? "") && d.categorie !== "visite_technique");
+  const mobile = mobileFr(lead.telephone);
+  const conseiller = o.acteur.nom && !/^adv\b/i.test(o.acteur.nom) ? o.acteur.nom : null;
+  const r = await envoyerGmail({
+    account: o.expediteur,
+    to: lead.email,
+    subject: `${o.relance ? "Rappel — " : ""}Votre schéma de production Pergolab est prêt à signer`,
+    html: htmlEmailSignature({
+      prenom: prenomNom(lead.nom).prenom,
+      url: `${o.origin}/espace/${o.jeton}#signature`,
+      canal: mobile ? "SMS" : "email",
+      documents: docs.map((d) => d.nom),
+      conseiller,
+      test: docageModeTest(),
+    }),
+    replyTo: o.acteur.email ?? undefined,
+  });
+  if (!r.ok) return r;
+  await db.insert(echanges).values({
+    leadId,
+    userId: o.acteur.id,
+    type: "email",
+    contenu: `${o.relance ? "Relance : email" : "Email"} « Votre schéma de production est prêt à signer » envoyé à ${lead.email} (lien vers l'espace client)`,
+  });
+  return { ok: true };
+}
+
+/** Renvoie l'email Pergolab de signature (mode intégré). */
+export async function renvoyerEmailSignature(
+  leadId: string,
+  acteur: { id: string; nom: string | null; email: string | null },
+  origin: string,
+): Promise<Res> {
+  const v = await validationCourante(leadId);
+  if (!v?.docageMemberId || v.docageStatut !== "en_cours") return ko("Aucune signature en cours dans l'espace client.");
+  const expediteur = await expediteurPour(acteur.email);
+  if (!expediteur) return ko("Votre boîte Gmail n'est pas connectée (Réglages → Boîtes Google).");
+  const acces = await assurerLienAcces(leadId, acteur.id);
+  const r = await emailSignatureClient(leadId, { origin, jeton: acces.jeton, acteur, expediteur, relance: true });
+  return r.ok ? { ok: true, error: null, message: "Email renvoyé au client" } : ko(r.error);
 }
 
 const LIBELLE: Partial<Record<StatutDocage, string>> = {
@@ -334,7 +505,14 @@ export async function annulerSignature(leadId: string): Promise<Res> {
   }
   await db
     .update(validationsChantier)
-    .set({ docageTransactionId: null, docageFileId: null, docageStatut: null, docageEnvoyeAt: null, docageEnvoyePar: null })
+    .set({
+      docageTransactionId: null,
+      docageFileId: null,
+      docageMemberId: null,
+      docageStatut: null,
+      docageEnvoyeAt: null,
+      docageEnvoyePar: null,
+    })
     .where(eq(validationsChantier.id, v.id));
   return { ok: true, error: null };
 }

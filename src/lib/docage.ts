@@ -94,6 +94,13 @@ export async function creerParcoursSignature(o: {
   lancer?: boolean;
   /** Objet + message de l'email d'invitation (sinon modèle Docage du compte). */
   email?: { objet: string; message: string };
+  /**
+   * Signature INTÉGRÉE (marque blanche) : Docage n'envoie AUCUN email au client
+   * (invitation, rappels, fin) — c'est le CRM qui l'invite vers son espace, où la
+   * page Docage est affichée dans un iframe (`urlSignatureIntegree`). `retourUrl`
+   * = page vers laquelle Docage redirige après signature ou refus.
+   */
+  integre?: { retourUrl: string };
 }): Promise<ParcoursCree> {
   const ids: ParcoursCree = { transactionId: randomUUID(), fileId: randomUUID(), memberId: randomUUID() };
   const membre = "Client";
@@ -127,6 +134,22 @@ export async function creerParcoursSignature(o: {
         FriendlyName: membre,
         SignMode: signMode,
         TransactionId: ids.transactionId,
+        ...(o.integre
+          ? {
+              NotifyInvitation: "false",
+              NotifySignatureInvitationByMail: "false",
+              NotifySignatureStartByMail: "false",
+              NotifySignatureReminderByMail: "false",
+              NotifySignatureCompletionByMail: "false",
+              NotifyTransactionStartByMail: "false",
+              NotifyTransactionCompletionByMail: "false",
+              NotifyTransactionCancellationByMail: "false",
+              NotifyTransactionExpirationByMail: "false",
+              NotifyTransactionRefusalByMail: "false",
+              NotifyTransactionErrorByMail: "false",
+              SignResultRedirectUrl: o.integre.retourUrl,
+            }
+          : {}),
         TransactionMemberSignatureLocations: [
           {
             Pages: o.page ?? "-1",
@@ -187,6 +210,20 @@ export async function creerParcoursSignature(o: {
   };
 }
 
+/** Page de signature Docage d'un membre, à afficher dans un iframe (marque blanche). */
+export function urlSignatureIntegree(memberId: string): string {
+  return `https://app.docage.com/transactions/Sign?transactionMemberId=${encodeURIComponent(memberId)}`;
+}
+
+/** Identifiant RÉEL du signataire, relu chez Docage (nos GUID peuvent être remplacés). */
+export async function membreSignataire(transactionId: string): Promise<string | null> {
+  const t = (await parcoursComplet(transactionId)) as Record<string, unknown>;
+  const membres = (t?.TransactionMembers ?? t?.transactionMembers) as Record<string, unknown>[] | undefined;
+  const m = membres?.find((x) => (x.FriendlyName ?? x.friendlyName) === "Client") ?? membres?.[0];
+  const id = m ? (m.Id ?? m.id) : null;
+  return typeof id === "string" ? id : null;
+}
+
 export type StatutDocage = "brouillon" | "en_cours" | "signe" | "refuse" | "expire" | "annule" | "erreur" | "inconnu";
 
 /** Normalise un statut Docage par son NOM (les numérotations V1 / V2 diffèrent). */
@@ -215,7 +252,7 @@ export async function statutParcours(transactionId: string): Promise<{ brut: unk
 }
 
 export async function parcoursComplet(transactionId: string): Promise<Record<string, unknown>> {
-  return json(`/Transactions/ById/${transactionId}`);
+  return json(`/Transactions/${transactionId}`); // « /ById » = 404
 }
 
 // Fichiers : l'API renvoie en pratique le BINAIRE brut (application/pdf, zip),

@@ -10,8 +10,13 @@ import {
   FileText,
   Mail,
   Phone,
+  PenLine,
   ShieldCheck,
 } from "lucide-react";
+import { docageConfigure, urlSignatureIntegree } from "@/lib/docage";
+import { docageModeTest, mobileFr, synchroniserSignature } from "@/lib/signature-docage";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { RafraichirAuto } from "./rafraichir-auto";
 import { db } from "@/db";
 import { leads as leadsTable } from "@/db/schema";
 import { feuilleDeRoute } from "@/lib/feuille-de-route";
@@ -96,10 +101,13 @@ function Coquille({
 
 export default async function EspaceClientPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ jeton: string }>;
+  searchParams: Promise<{ signature?: string }>;
 }) {
   const { jeton } = await params;
+  const retourSignature = (await searchParams).signature ?? null; // ok | refus (retour Docage)
   const leadId = await resoudreJeton(jeton, { compterVisite: true });
 
   if (!leadId) {
@@ -121,7 +129,7 @@ export default async function EspaceClientPage({
     );
   }
 
-  const [lead, validation, infos] = await Promise.all([
+  const [lead, validationLue, infos] = await Promise.all([
     db.query.leads.findFirst({
       where: eq(leadsTable.id, leadId),
       with: {
@@ -141,6 +149,19 @@ export default async function EspaceClientPage({
     getInfosEntreprise(),
   ]);
   if (!lead) return null;
+
+  // Signature intégrée en cours : on relit Docage (le client vient peut-être de
+  // signer) — PDF signé joint et statut « signee » sans attendre le webhook.
+  let validation = validationLue;
+  const admin = supabaseAdmin();
+  if (validation?.docageMemberId && validation.docageStatut === "en_cours" && docageConfigure() && admin) {
+    try {
+      await synchroniserSignature(validation.id, admin, null);
+      validation = await validationCourante(leadId);
+    } catch (e) {
+      console.error("[espace] synchronisation Docage", e);
+    }
+  }
 
   const annulee = lead.stage?.code === STAGE.ANNULEE;
   const enSav = lead.stage?.code === STAGE.SAV;
@@ -172,6 +193,13 @@ export default async function EspaceClientPage({
     statutSchema === "validee" || statutSchema === "approuvee" || statutSchema === "signee"
       ? lireSchemaEnregistre(validation?.schema)
       : null;
+  // Signature du schéma DANS l'espace (iframe Docage) : en cours et pas encore signée.
+  const membreSignature =
+    statutSchema === "approuvee" && validation?.docageStatut === "en_cours" ? (validation.docageMemberId ?? null) : null;
+  // Le client revient de Docage mais le statut n'est pas encore « signé » : on patiente.
+  const signatureEnregistrement = !!membreSignature && retourSignature === "ok";
+  const signatureInterrompue =
+    statutSchema === "approuvee" && ["refuse", "expire", "annule", "erreur"].includes(validation?.docageStatut ?? "");
 
   // Feuille de route client (8 étapes déduites des données de la fiche).
   const premier = lead.paiements.find((p) => Number(p.montant) > 0);
@@ -225,7 +253,85 @@ export default async function EspaceClientPage({
         </p>
       </div>
 
-      {configurateur ? (
+      {signatureEnregistrement ? (
+        <section id="signature" className="scroll-mt-4 rounded-xl border-2 border-emerald-300 bg-emerald-50 p-5 text-emerald-950 shadow-sm">
+          <p className="flex items-center gap-2 text-base font-bold">
+            <CheckCircle2 className="size-5 shrink-0" /> Merci, votre signature est en cours d&apos;enregistrement
+          </p>
+          <p className="mt-1 pl-7 text-sm">
+            Cela prend quelques secondes : cette page se met à jour toute seule et le document signé apparaîtra dans
+            vos documents.
+          </p>
+          <RafraichirAuto secondes={4} max={15} />
+        </section>
+      ) : membreSignature ? (
+        <section id="signature" className="scroll-mt-4 rounded-xl border-2 border-primary bg-white p-5 shadow-sm">
+          {docageModeTest() ? (
+            <p className="mb-3 rounded-md bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-900">
+              Mode TEST : signature sans valeur juridique.
+            </p>
+          ) : null}
+          <h2 className="flex items-center gap-2 text-base font-bold text-primary">
+            <PenLine className="size-5" /> Action requise : signez votre schéma de production
+          </h2>
+          <p className="mt-1 text-sm text-foreground">
+            Voici le schéma de votre pergola établi par notre fabricant, d&apos;après la visite de métré. Vérifiez-le
+            attentivement (dimensions, coloris, type de pose, équipements), puis signez-le ci-dessous. Votre signature
+            lance la fabrication.
+          </p>
+          <ol className="mt-3 grid gap-2 text-xs sm:grid-cols-3">
+            {[
+              ["1", "Lisez le document", "jusqu'en bas de la dernière page"],
+              ["2", "Cliquez sur « Signer »", "et acceptez les conditions"],
+              [
+                "3",
+                "Confirmez avec le code",
+                `reçu par ${mobileFr(lead.telephone) ? "SMS" : "email"}${lead.email && !mobileFr(lead.telephone) ? ` (${lead.email})` : ""}`,
+              ],
+            ].map(([n, t, d]) => (
+              <li key={n} className="flex items-start gap-2 rounded-lg bg-primary/[0.06] px-3 py-2">
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">
+                  {n}
+                </span>
+                <span>
+                  <b className="block text-foreground">{t}</b>
+                  <span className="text-muted-foreground">{d}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+          {schemaEnvoye?.resume.length ? (
+            <details className="mt-3 rounded-lg border border-border px-3 py-2 text-sm">
+              <summary className="cursor-pointer font-semibold text-foreground">Récapitulatif de votre chantier</summary>
+              <ul className="mt-1.5 space-y-0.5 text-xs text-muted-foreground">
+                {schemaEnvoye.resume.map((l) => (
+                  <li key={l}>{l}</li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+          <iframe
+            src={urlSignatureIntegree(membreSignature)}
+            title="Signature électronique de votre schéma de production"
+            className="mt-4 h-[85vh] min-h-[620px] w-full rounded-lg border border-border bg-slate-50"
+            allow="clipboard-write"
+            referrerPolicy="no-referrer"
+          />
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck className="size-3.5" /> Signature électronique sécurisée (Docage, règlement européen eIDAS).
+            </span>
+            <a
+              href={urlSignatureIntegree(membreSignature)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-primary underline-offset-2 hover:underline"
+            >
+              La signature ne s&apos;affiche pas ? Ouvrir en plein écran
+            </a>
+          </div>
+        </section>
+      ) : configurateur ? (
         <section className="rounded-xl border-2 border-primary bg-white p-5 shadow-sm">
           <h2 className="mb-1 flex items-center gap-2 text-sm font-bold text-primary">
             <ClipboardCheck className="size-4" /> Action requise : vérifiez et validez votre chantier
@@ -272,6 +378,11 @@ export default async function EspaceClientPage({
                     </>
                   ) : null}
                   . Le document signé est disponible dans vos documents ci-dessous. Merci !
+                </>
+              ) : statutSchema === "approuvee" && (signatureInterrompue || retourSignature === "refus") ? (
+                <>
+                  Votre schéma n&apos;a pas été signé. {lead.responsable?.nom ?? "Votre conseiller"} va revenir vers vous
+                  pour en parler et vous renvoyer, si besoin, un schéma corrigé à signer.
                 </>
               ) : statutSchema === "approuvee" ? (
                 <>

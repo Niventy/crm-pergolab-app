@@ -315,7 +315,7 @@ function htmlEmailAdv(o: {
   const etapes = o.docage && !o.ecarts.length
     ? `<ol style="font-size:14px;line-height:1.6;padding-left:20px">
   <li>Ouvrez la fiche et déposez le <b>schéma du fabricant</b> (image) : il est présenté au client en page 1.</li>
-  <li>Cliquez <b>« Envoyer en signature »</b> : le client reçoit l'invitation Docage${o.emailClient ? ` (<b>${e(o.emailClient)}</b>)` : ""}.</li>
+  <li>Cliquez <b>« Envoyer au client pour signature »</b> : le client reçoit l'email Pergolab et signe dans son espace client${o.emailClient ? ` (<b>${e(o.emailClient)}</b>)` : ""}.</li>
   <li>Le PDF signé et la preuve sont joints automatiquement à la fiche dès la signature.</li>
 </ol>`
     : o.pdfJoint && o.fichierDrive

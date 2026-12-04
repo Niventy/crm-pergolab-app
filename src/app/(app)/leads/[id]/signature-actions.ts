@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { documents, echanges, profiles } from "@/db/schema";
@@ -13,6 +14,7 @@ import {
   CATEGORIE_SCHEMA_FABRICANT,
   envoyerEnSignature,
   relancerSignature,
+  renvoyerEmailSignature,
   synchroniserSignature,
 } from "@/lib/signature-docage";
 import { DocageError } from "@/lib/docage";
@@ -22,8 +24,21 @@ import { DocageError } from "@/lib/docage";
 async function moi() {
   const id = await currentUserId();
   if (!id) return null;
-  const [p] = await db.select({ id: profiles.id, nom: profiles.nom }).from(profiles).where(eq(profiles.id, id)).limit(1);
+  const [p] = await db
+    .select({ id: profiles.id, nom: profiles.nom, email: profiles.email })
+    .from(profiles)
+    .where(eq(profiles.id, id))
+    .limit(1);
   return p ?? null;
+}
+
+// Adresse publique du CRM (liens de l'espace client et retour de signature Docage).
+async function origine(): Promise<string | null> {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  if (!host) return null;
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
 }
 
 const TYPES_IMAGE = ["image/png", "image/jpeg"];
@@ -62,10 +77,22 @@ export async function deposerSchemaFabricant(leadId: string, formData: FormData)
   return { ok: true as const, error: null };
 }
 
-export async function envoyerSignatureDocage(leadId: string) {
+export async function envoyerSignatureDocage(leadId: string, documentsIds: string[] = []) {
   const u = await moi();
   if (!u) return { ok: false as const, error: "Non connecté." };
-  const r = await envoyerEnSignature(leadId, u, await createClient());
+  const ids = documentsIds.filter((d) => /^[0-9a-f-]{36}$/i.test(d)).slice(0, 30);
+  const r = await envoyerEnSignature(leadId, u, await createClient(), { origin: await origine(), documentsIds: ids });
+  revalidatePath(`/leads/${leadId}`);
+  return r;
+}
+
+/** Renvoie au client l'email Pergolab de signature (signature dans l'espace client). */
+export async function renvoyerEmailSignatureDocage(leadId: string) {
+  const u = await moi();
+  if (!u) return { ok: false as const, error: "Non connecté." };
+  const o = await origine();
+  if (!o) return { ok: false as const, error: "Adresse du CRM inconnue." };
+  const r = await renvoyerEmailSignature(leadId, u, o);
   revalidatePath(`/leads/${leadId}`);
   return r;
 }

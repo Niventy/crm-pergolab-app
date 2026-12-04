@@ -237,6 +237,17 @@ recherche ⌘K et de la Liste (bouton « afficher »).
   RELIT toujours le statut, `synchroniserSignature`, client service_role) + bouton « Vérifier le statut » ; signé → PDF
   signé (`schema_signe`, partagé client) + preuve (`preuve_signature`, interne) joints, statut `signee`, notification.
   Refus / expiration → bandeau + notification, « Renvoyer ». Statuts Docage comparés par NOM (`normaliserStatut`).
+  **Signature INTÉGRÉE à l'espace client (04/12/2026, marque blanche)** — mode par défaut quand l'ADV qui envoie a SA
+  boîte Gmail connectée : parcours créé avec TOUS les emails Docage coupés (`integre`, `Notify…ByMail=false`) et
+  `SignResultRedirectUrl` = `/espace/signature-retour?v=<validation>&statut={{TransactionMember_Status}}` ; le
+  signataire est RELU chez Docage (`membreSignataire` : Docage remplace nos GUID) → `validations_chantier.docage_member_id`
+  (0057). Le CRM envoie l'email Pergolab « Votre schéma de production est prêt à signer » (boîte de l'ADV, documents
+  joints cochés à l'envoi → `partage=client`) vers `/espace/<jeton>#signature` : bloc « Action requise : signez » +
+  iframe `app.docage.com/transactions/Sign?transactionMemberId=…` (`urlSignatureIntegree`) + lien plein écran. Retour :
+  la route relit le statut (5 × 1,5 s) puis recharge la page parente (`?signature=ok|refus`) ; l'espace relit aussi
+  Docage à chaque visite tant que c'est en cours (`RafraichirAuto`). Seul le code SMS / email vient encore de Docage.
+  Fiche : « Envoyer au client pour signature » (fenêtre + documents), « Renvoyer l'email », « Voir comme le client ».
+  Sans boîte Gmail de l'ADV : ancien mode (invitation Docage personnalisée). `parcoursComplet` = GET `/Transactions/{id}`.
   Avec Docage : plus de Drive ni d'email « presque validé » ; l'email ADV après validation client dit « déposer le schéma
   du fabricant puis Envoyer en signature ». Les emails au client partent de DOCAGE (compte email de la conseillère
   connecté dans Docage, modèle d'invitation Pergolab), pas du CRM. `DOCAGE_TEST=1` = parcours sans crédit ni valeur

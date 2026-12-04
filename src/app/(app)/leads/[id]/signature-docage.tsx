@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { BellRing, FileText, ImageUp, Loader2, RefreshCw, Send, XCircle } from "lucide-react";
+import { BellRing, ExternalLink, FileText, ImageUp, Loader2, Mail, RefreshCw, Send, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { formatHorodatage } from "@/lib/format";
@@ -13,6 +13,7 @@ import {
   deposerSchemaFabricant,
   envoyerSignatureDocage,
   relancerSignatureDocage,
+  renvoyerEmailSignatureDocage,
   verifierSignatureDocage,
 } from "./signature-actions";
 
@@ -23,6 +24,10 @@ export type SignatureDocageDTO = {
   test: boolean; // DOCAGE_TEST=1 : parcours sans valeur juridique
   statut: string | null; // en_cours | signe | refuse | expire | annule | erreur
   envoyeLe: string | null;
+  integre: boolean; // signature en cours DANS l'espace client (iframe, email Pergolab)
+  integrePossible: boolean; // une boîte Gmail d'envoi est connectée → mode intégré
+  espaceLien: string | null; // /espace/<jeton> (aperçu comme le client)
+  documents: { id: string; nom: string; partage: string }[]; // joignables à l'envoi
 };
 
 const BTN =
@@ -106,18 +111,29 @@ export function EnvoiSignatureDocage({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [annuler, setAnnuler] = useState(false);
+  const [envoi, setEnvoi] = useState(false);
+  // Documents déjà partagés : cochés d'office (ils seront rappelés dans l'email).
+  const [joints, setJoints] = useState<string[]>(() => signature.documents.filter((d) => d.partage === "client").map((d) => d.id));
   const enCours = signature.statut === "en_cours";
+  const canal = clientMobile ? `SMS (${clientMobile})` : "email";
 
   const agir = (fn: () => Promise<{ ok: boolean; error?: string | null; message?: string; statut?: string }>, ok: string) =>
     start(async () => {
       const r = await fn();
       if (!r.ok) return void toast.error(r.error ?? "Échec");
       setAnnuler(false);
-      toast.success(r.statut === "en_cours" ? "Pas encore signé" : (r.message ?? ok));
+      setEnvoi(false);
+      if (r.message?.includes("pas parti")) toast.warning(r.message);
+      else toast.success(r.statut === "en_cours" ? "Pas encore signé" : (r.message ?? ok));
       router.refresh();
     });
 
   const bloque = !fabricant ? "Déposez d'abord le schéma du fabricant." : !clientEmail ? "Email du client absent de la fiche." : null;
+  const apercu = signature.espaceLien ? (
+    <a href={signature.espaceLien} target="_blank" rel="noopener noreferrer" className={BTN}>
+      <ExternalLink className="size-3.5" /> Voir comme le client
+    </a>
+  ) : null;
 
   return (
     <div className="space-y-2 rounded-lg border border-blue-200 bg-blue-50/60 p-2.5 text-xs">
@@ -130,16 +146,32 @@ export function EnvoiSignatureDocage({
             En signature depuis le {signature.envoyeLe ? formatHorodatage(signature.envoyeLe) : "—"} · {clientEmail}
           </p>
           <p className="text-blue-950">
-            Le client a reçu l&apos;invitation et signe avec un code reçu par {clientMobile ? `SMS (${clientMobile})` : "email"}. Le PDF signé
-            et la preuve arrivent ici automatiquement.
+            {signature.integre ? (
+              <>
+                Le client a reçu l&apos;email Pergolab et signe <b>depuis son espace client</b>, avec un code reçu par {canal}. Le PDF
+                signé et la preuve arrivent ici automatiquement.
+              </>
+            ) : (
+              <>
+                Le client a reçu l&apos;invitation Docage et signe avec un code reçu par {canal}. Le PDF signé et la preuve arrivent
+                ici automatiquement.
+              </>
+            )}
           </p>
           <div className="flex flex-wrap gap-1.5">
             <button type="button" className={BTN} disabled={pending} onClick={() => agir(() => verifierSignatureDocage(leadId), "Statut à jour")}>
               {pending ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />} Vérifier le statut
             </button>
-            <button type="button" className={BTN} disabled={pending} onClick={() => agir(() => relancerSignatureDocage(leadId), "Relance envoyée")}>
-              <BellRing className="size-3.5" /> Relancer le client
-            </button>
+            {signature.integre ? (
+              <button type="button" className={BTN} disabled={pending} onClick={() => agir(() => renvoyerEmailSignatureDocage(leadId), "Email renvoyé")}>
+                <Mail className="size-3.5" /> Renvoyer l&apos;email
+              </button>
+            ) : (
+              <button type="button" className={BTN} disabled={pending} onClick={() => agir(() => relancerSignatureDocage(leadId), "Relance envoyée")}>
+                <BellRing className="size-3.5" /> Relancer le client
+              </button>
+            )}
+            {signature.integre ? apercu : null}
             <button type="button" className={BTN} disabled={pending} onClick={() => setAnnuler(true)}>
               <XCircle className="size-3.5" /> Annuler la signature
             </button>
@@ -150,28 +182,78 @@ export function EnvoiSignatureDocage({
           {signature.statut && ECHEC[signature.statut] ? (
             <p className="rounded border border-red-300 bg-red-50 px-2 py-1 font-semibold text-red-800">{ECHEC[signature.statut]}</p>
           ) : null}
-          <p className="font-semibold text-blue-900">Envoyer au client en signature électronique (Docage)</p>
+          <p className="font-semibold text-blue-900">Envoyer au client pour signature</p>
           <p className="text-blue-950">
-            Le PDF est régénéré avec le schéma du fabricant en page 1, puis le client reçoit l&apos;invitation
-            {clientEmail ? <> à <b>{clientEmail}</b></> : null} — code de signature par {clientMobile ? `SMS (${clientMobile})` : "email"}.
+            {signature.integrePossible ? (
+              <>
+                Le client reçoit un <b>email Pergolab</b>
+                {clientEmail ? <> à <b>{clientEmail}</b></> : null} et signe <b>dans son espace client</b> (schéma du fabricant en page 1,
+                code de confirmation par {canal}).
+              </>
+            ) : (
+              <>
+                Aucune boîte Gmail connectée : le client recevra l&apos;invitation <b>Docage</b>
+                {clientEmail ? <> à <b>{clientEmail}</b></> : null} (code par {canal}). Connectez une boîte dans Réglages → Boîtes Google
+                pour la signature dans l&apos;espace client.
+              </>
+            )}
           </p>
           <button
             type="button"
             className={BTN_PRIMAIRE}
             disabled={pending || !!bloque}
             title={bloque ?? undefined}
-            onClick={() => agir(() => envoyerSignatureDocage(leadId), "Envoyé en signature")}
+            onClick={() => setEnvoi(true)}
           >
             {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
-            {signature.statut ? "Renvoyer en signature" : "Envoyer en signature"}
+            {signature.statut ? "Renvoyer pour signature" : "Envoyer au client pour signature"}
           </button>
           {bloque ? <p className="font-semibold text-amber-800">{bloque}</p> : null}
         </>
       )}
       <ConfirmDialog
+        open={envoi}
+        titre="Envoyer le schéma au client pour signature ?"
+        description={
+          signature.integrePossible
+            ? `${clientEmail} reçoit l'email « Votre schéma de production Pergolab est prêt à signer » depuis votre boîte, avec le lien de son espace client. Il y relit le document et le signe (code par ${canal}).`
+            : `${clientEmail} reçoit l'invitation de signature Docage (code par ${canal}).`
+        }
+        confirmLabel="Envoyer"
+        pending={pending}
+        onConfirm={() => agir(() => envoyerSignatureDocage(leadId, joints), "Envoyé")}
+        onCancel={() => !pending && setEnvoi(false)}
+      >
+        {signature.integrePossible && signature.documents.length ? (
+          <div className="space-y-1.5 text-sm">
+            <p className="font-semibold">Documents à joindre (visibles dans son espace) :</p>
+            <ul className="max-h-48 space-y-1 overflow-y-auto">
+              {signature.documents.map((d) => (
+                <li key={d.id}>
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-primary"
+                      checked={joints.includes(d.id)}
+                      onChange={(e) => setJoints((j) => (e.target.checked ? [...j, d.id] : j.filter((x) => x !== d.id)))}
+                    />
+                    <span className="truncate">{d.nom}</span>
+                    {d.partage === "client" ? <span className="text-xs text-muted-foreground">(déjà partagé)</span> : null}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </ConfirmDialog>
+      <ConfirmDialog
         open={annuler}
         titre="Annuler la signature en cours ?"
-        description="Le lien reçu par le client ne fonctionnera plus. Le schéma reste vérifié : vous pourrez le renvoyer."
+        description={
+          signature.integre
+            ? "La signature disparaît de l'espace client. Le schéma reste vérifié : vous pourrez le renvoyer."
+            : "Le lien reçu par le client ne fonctionnera plus. Le schéma reste vérifié : vous pourrez le renvoyer."
+        }
         confirmLabel="Annuler la signature"
         pending={pending}
         onConfirm={() => agir(() => annulerSignatureDocage(leadId), "Signature annulée")}

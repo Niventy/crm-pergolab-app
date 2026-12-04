@@ -180,7 +180,7 @@ function aFaireSchema(e: EtatFiche): AFaire | null {
     return { titre: "Vérifier le schéma du client", detail: "Corrigez si besoin puis générez le PDF.", href: "#espace-client", action: "Vérifier", ton: "urgent" };
   if (v.statut === "approuvee") {
     if (e.docageActif && v.docageStatut === "en_cours")
-      return { titre: "Signature du schéma en cours", detail: "Le client a reçu l'invitation Docage.", href: "#espace-client", ton: "attente" };
+      return { titre: "Signature du schéma en cours", detail: "Le client signe depuis son espace client (ou l'invitation Docage).", href: "#espace-client", ton: "attente" };
     if (e.docageActif && !e.fabricantDepose)
       return { titre: "Déposer le schéma du fabricant", detail: "Puis l'envoyer en signature.", href: "#espace-client", action: "Déposer", ton: "urgent" };
     return {

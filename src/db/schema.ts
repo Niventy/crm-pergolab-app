@@ -537,6 +537,9 @@ export const validationsChantier = pgTable("validations_chantier", {
   // en_cours | signe | refuse | expire | annule | erreur.
   docageTransactionId: text("docage_transaction_id"),
   docageFileId: text("docage_file_id"),
+  // Signataire Docage (relu chez Docage) : présent = signature INTÉGRÉE dans
+  // l'espace client (iframe, aucun email Docage) ; absent = invitation Docage.
+  docageMemberId: text("docage_member_id"),
   docageStatut: text("docage_statut"),
   docageEnvoyeAt: timestamp("docage_envoye_at", { withTimezone: true }),
   docageEnvoyePar: uuid("docage_envoye_par").references(() => profiles.id, { onDelete: "set null" }),
