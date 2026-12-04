@@ -206,19 +206,25 @@ export async function parcoursComplet(transactionId: string): Promise<Record<str
   return json(`/Transactions/ById/${transactionId}`);
 }
 
-function decoderBase64(contenu: unknown): Uint8Array {
-  const b64 = typeof contenu === "string" ? contenu : String(contenu ?? "");
-  return new Uint8Array(Buffer.from(b64, "base64"));
+// Fichiers : l'API renvoie en pratique le BINAIRE brut (application/pdf, zip),
+// la doc annonce du base64 dans du JSON → on accepte les deux.
+async function fichier(chemin: string): Promise<Uint8Array> {
+  const res = await appel(chemin);
+  if ((res.headers.get("content-type") ?? "").includes("json")) {
+    const b64 = JSON.parse(await res.text());
+    return new Uint8Array(Buffer.from(String(b64 ?? ""), "base64"));
+  }
+  return new Uint8Array(await res.arrayBuffer());
 }
 
 /** PDF (version courante ; légalement valable une fois le parcours terminé). */
 export async function telechargerDocument(fileId: string): Promise<Uint8Array> {
-  return decoderBase64(await json<string>(`/TransactionFiles/DownloadDocument/${fileId}`));
+  return fichier(`/TransactionFiles/Download/${fileId}`);
 }
 
 /** Fichier de preuve (PDF). Peut n'être prêt que quelques secondes après la fin. */
 export async function telechargerPreuve(transactionId: string): Promise<Uint8Array> {
-  return decoderBase64(await json<string>(`/Transactions/DownloadProofFile/${transactionId}/PDF`));
+  return fichier(`/Transactions/DownloadProofFile/${transactionId}/PDF`);
 }
 
 /** Relance manuelle des signataires qui n'ont pas encore signé. */

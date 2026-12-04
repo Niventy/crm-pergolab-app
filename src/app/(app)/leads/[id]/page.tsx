@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
@@ -16,6 +17,7 @@ import {
   tempsRelatif,
   humanise,
   todayParis,
+  telHref,
 } from "@/lib/format";
 import {
   computeGaranties,
@@ -41,6 +43,10 @@ import { getPoseurs } from "./poseur-actions";
 import { Paiements } from "./paiements";
 import { DossierAdmin } from "./dossier-admin";
 import { FicheHeader } from "./fiche-header";
+import { Bloc } from "./bloc";
+import { OuvrirAncre } from "./ouvrir-ancre";
+import { AFaireMaintenant } from "./a-faire";
+import { dispositionFiche, type CleBloc } from "@/lib/fiche-disposition";
 import { NoteComposer } from "./note-composer";
 import { handleOf } from "./mentions";
 import { FilActivite, type FilItem } from "./fil-activite";
@@ -79,37 +85,6 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className="text-sm text-foreground">{value || "—"}</div>
     </div>
-  );
-}
-
-// Carte compacte de la colonne Contexte : titre + compteur optionnel.
-function Bloc({
-  titre,
-  compteur,
-  id,
-  accent,
-  children,
-}: {
-  titre: string;
-  compteur?: string | number | null;
-  id?: string;
-  accent?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <Card id={id} className={accent ? "border-l-4 border-l-primary" : undefined}>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-eyebrow flex items-center gap-2 text-muted-foreground">
-          {titre}
-          {compteur != null && compteur !== "" ? (
-            <span className="rounded-full bg-primary/10 px-1.5 text-[10px] font-bold text-primary">
-              {compteur}
-            </span>
-          ) : null}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
   );
 }
 
@@ -294,9 +269,51 @@ export default async function LeadPage({
   );
   const reponsesMeta = extraireReponsesMeta(lead.rawPayload);
 
+  // ----- Disposition selon l'étape (blocs ouverts / ordre / À faire) -----
+  const devisEnvoye = lead.echanges.find((e) => e.type === "devis_envoye");
+  const disp = dispositionFiche({
+    isClient,
+    statut: lead.statut,
+    stageCode: lead.stage?.code ?? null,
+    today,
+    nom: lead.nom,
+    telHref: lead.telephone ? telHref(lead.telephone) || null : null,
+    nbAppels: appels.length,
+    relance: lead.nextRelanceDate,
+    rdv: { date: lead.rdvDate, heure: lead.rdvHeure, type: lead.rdvType },
+    devis: {
+      nb: lead.devis.length,
+      envoyeLe: devisEnvoye?.date ?? null,
+      accepte: devisAccepte,
+      choixRequis: choixDevisRequis,
+    },
+    ttc,
+    encaisse,
+    metreSaisi: metreComplet(metre),
+    validation: validation ? { statut: validation.statut, docageStatut: validation.docageStatut } : null,
+    docageActif: docageConfigure(),
+    fabricantDepose: !!schemaFabricant,
+    dates: {
+      metre: lead.dateMetre,
+      livraisonPrevue: lead.dateLivraisonPrevue,
+      livraisonReelle: lead.dateLivraisonReelle,
+      posePrevue: lead.datePosePrevue,
+      poseReelle: lead.datePoseReelle,
+    },
+  });
+  const ouvre = (k: CleBloc) => disp.ouverts.includes(k);
+
   // ----- Blocs -----
+  const devisSigne = lead.devis.filter((d) => d.accepteAt);
+  const devisResume = devisSigne.length
+    ? `signé${devisSigne.length > 1 ? ` (${devisSigne.length})` : ""}${ttc != null ? ` · ${formatEurosCents(ttc)} TTC` : ""}`
+    : lead.devis.length
+      ? devisEnvoye
+        ? `envoyé ${tempsRelatif(devisEnvoye.date)}`
+        : `${lead.devis.length} brouillon${lead.devis.length > 1 ? "s" : ""}`
+      : "aucun devis";
   const devisBloc = (
-    <Bloc titre="Devis" compteur={lead.devis.length || null}>
+    <Bloc titre="Devis" compteur={lead.devis.length || null} id="devis" ouvert={ouvre("devis")} resume={devisResume}>
       <DevisEditor
         leadId={lead.id}
         devisExistants={lead.devis.map((d) => ({
@@ -316,7 +333,13 @@ export default async function LeadPage({
   );
 
   const documentsBloc = (
-    <Bloc titre="Documents" compteur={lead.documents.length || null} id="documents">
+    <Bloc
+      titre="Documents"
+      compteur={lead.documents.length || null}
+      id="documents"
+      ouvert={ouvre("documents")}
+      resume={lead.documents.length ? `dernier ${tempsRelatif(lead.documents[0].createdAt)}` : "aucun"}
+    >
       <Documents
         leadId={lead.id}
         docs={lead.documents.map((d) => ({
@@ -337,7 +360,7 @@ export default async function LeadPage({
 
   const emailsBloc =
     emailConfigured && lead.email ? (
-      <Bloc titre="Emails (Gmail)">
+      <Bloc titre="Emails (Gmail)" ouvert={ouvre("emails")} resume={lead.email}>
         <EmailThread leadEmail={lead.email} />
       </Bloc>
     ) : null;
@@ -378,7 +401,7 @@ export default async function LeadPage({
     ) : null;
 
   const origineBloc = (
-    <Bloc titre="Origine & historique">
+    <Bloc titre="Origine & historique" ouvert={ouvre("origine")} resume={lead.source ?? undefined}>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Source" value={lead.source} />
         <Field label="Campagne" value={lead.campagne} />
@@ -422,7 +445,11 @@ export default async function LeadPage({
   // Produit : dérivé du devis signé (client), sinon saisie.
   const produitBloc =
     isClient || cycle >= 2 ? (
-      <Bloc titre={`Produit${devisRef?.numero ? ` · devis ${devisRef.numero}` : ""}`}>
+      <Bloc
+        titre={`Produit${devisRef?.numero ? ` · devis ${devisRef.numero}` : ""}`}
+        ouvert={ouvre("produit")}
+        resume={devisRef?.lignes[0]?.designation ?? lead.gamme ?? undefined}
+      >
         {devisRef && devisRef.lignes.length ? (
           <ul className="divide-y divide-border text-sm">
             {devisRef.lignes
@@ -456,7 +483,11 @@ export default async function LeadPage({
     ? (() => {
         const g = computeGaranties({ datePoseReelle: lead.datePoseReelle, dateSignature: lead.dateSignature });
         return (
-          <Bloc titre={lead.datePoseReelle ? `Garanties · pose du ${formatDate(g.depart)}` : "Garanties"}>
+          <Bloc
+            titre={lead.datePoseReelle ? `Garanties · pose du ${formatDate(g.depart)}` : "Garanties"}
+            ouvert={ouvre("garanties")}
+            resume={lead.datePoseReelle ? GARANTIE_STATUT_LABEL[g.structureStatut] : "démarrent à la pose"}
+          >
             {lead.datePoseReelle ? (
               <div className="space-y-2">
                 {[
@@ -487,8 +518,259 @@ export default async function LeadPage({
       })()
     : null;
 
+  const coordonneesBloc = (
+    <Bloc
+      titre={isClient ? "Coordonnées" : "Coordonnées & projet"}
+      id="coordonnees"
+      ouvert={ouvre("coordonnees")}
+      resume={[lead.codePostal, lead.ville].filter(Boolean).join(" ") || lead.email || undefined}
+    >
+      <ChampsEditables
+        leadId={lead.id}
+        champs={
+          isClient
+            ? [
+                { key: "nom", label: "Nom", value: lead.nom, full: true },
+                { key: "telephone", label: "Téléphone", value: lead.telephone, type: "tel" },
+                { key: "email", label: "Email", value: lead.email, type: "email" },
+                { key: "adresse", label: "Adresse", value: lead.adresse, full: true },
+                { key: "codePostal", label: "Code postal", value: lead.codePostal },
+                { key: "ville", label: "Ville", value: lead.ville },
+                // Client professionnel : raison sociale + SIRET + TVA → devis / factures.
+                { key: "entreprise", label: "Société (si pro)", value: lead.entreprise },
+                { key: "siret", label: "SIRET", value: lead.siret },
+                { key: "tvaIntracom", label: "N° TVA intracom", value: lead.tvaIntracom },
+              ]
+            : [
+                // Prospect : pas de ville (seul le code postal est fiable) ;
+                // « type de projet » = les dimensions de la pergola demandées.
+                { key: "nom", label: "Nom", value: lead.nom },
+                { key: "entreprise", label: "Société (si pro)", value: lead.entreprise },
+                { key: "siret", label: "SIRET", value: lead.siret },
+                { key: "tvaIntracom", label: "N° TVA intracom", value: lead.tvaIntracom },
+                { key: "telephone", label: "Téléphone", value: lead.telephone, type: "tel" },
+                { key: "email", label: "Email", value: lead.email, type: "email" },
+                { key: "codePostal", label: "Code postal", value: lead.codePostal },
+                // Meta envoie les dimensions dans `dimensions` (type_projet reste vide).
+                { key: "dimensions", label: "Dimensions de la pergola", value: lead.dimensions ?? lead.typeProjet },
+                { key: "dateSouhaiteeAppel", label: "Créneau d'appel souhaité", value: lead.dateSouhaiteeAppel },
+                { key: "dateInstallation", label: "Installation souhaitée", value: lead.dateInstallation },
+              ]
+        }
+      />
+    </Bloc>
+  );
+
+  const metaBloc =
+    !isClient && reponsesMeta.length > 0 ? (
+      <Bloc
+        titre="Réponses du formulaire Meta"
+        compteur={reponsesMeta.length}
+        ouvert={ouvre("meta")}
+        resume={`${reponsesMeta.length} réponse${reponsesMeta.length > 1 ? "s" : ""}`}
+      >
+        <MetaReponses payload={lead.rawPayload} />
+      </Bloc>
+    ) : null;
+
+  const LIBELLE_SCHEMA: Record<string, string> = {
+    demandee: "schéma : attente client",
+    validee: "schéma à vérifier",
+    approuvee: validation?.docageStatut === "en_cours" ? "schéma en signature" : "schéma à envoyer en signature",
+    signee: "schéma signé",
+    annulee: "schéma rouvert",
+  };
+
+  const blocsClient: Partial<Record<CleBloc, React.ReactNode>> = isClient
+    ? {
+        chantier: (
+          <Bloc
+            titre="Chantier — planning & équipe"
+            id="chantier"
+            accent
+            ouvert={ouvre("chantier")}
+            resume={
+              clientHeader?.echeance
+                ? `${clientHeader.echeance.label} le ${formatDate(clientHeader.echeance.date)}`
+                : (lead.poseur?.nom ?? undefined)
+            }
+          >
+            <Chantier
+              leadId={lead.id}
+              profiles={membresChoix}
+              poseurs={poseurs}
+              poseurId={lead.poseurId}
+              adresseClient={adresseClient}
+              values={{
+                dateMetre: lead.dateMetre,
+                dateCommande: lead.dateCommande,
+                dateLivraisonPrevue: lead.dateLivraisonPrevue,
+                dateLivraisonPrevueFin: lead.dateLivraisonPrevueFin,
+                dateLivraisonReelle: lead.dateLivraisonReelle,
+                datePosePrevue: lead.datePosePrevue,
+                datePoseReelle: lead.datePoseReelle,
+                poseAssignedTo: lead.poseAssignedTo,
+                equipePose: lead.equipePose,
+                fournisseur: lead.fournisseur,
+                refCommande: lead.refCommande,
+                adressePose: lead.adressePose,
+              }}
+            />
+          </Bloc>
+        ),
+        metre: (
+          <Bloc
+            titre="Métré"
+            id="metre"
+            ouvert={ouvre("metre")}
+            resume={metreComplet(metre) ? "relevé saisi" : lead.dateMetre ? `visite le ${formatDate(lead.dateMetre)}` : "à saisir"}
+          >
+            <MetreForm
+              leadId={lead.id}
+              metre={metreComplet(metre) ? metre : null}
+              prerempli={metreDepuisDevis(pergolaRef)}
+              ecarts={ecartsMetre(metre, pergolaRef)}
+              ancienTexte={lead.mesure}
+            />
+          </Bloc>
+        ),
+        espace: (
+          <Bloc
+            titre="Espace client & schéma de production"
+            id="espace-client"
+            accent
+            ouvert={ouvre("espace")}
+            resume={validation ? LIBELLE_SCHEMA[validation.statut] : accesEspace ? "lien actif" : "pas encore de lien"}
+          >
+            <EspaceClient
+              leadId={lead.id}
+              emailClient={lead.email}
+              emailActif={await emailDisponible()}
+              acces={
+                accesEspace
+                  ? {
+                      jeton: accesEspace.jeton,
+                      createdAt: accesEspace.createdAt.toISOString(),
+                      expiresAt: accesEspace.expiresAt?.toISOString() ?? null,
+                      derniereVisite: accesEspace.derniereVisite?.toISOString() ?? null,
+                      nbVisites: accesEspace.nbVisites,
+                    }
+                  : null
+              }
+            />
+            <div className="mt-3">
+              <ValidationChantier
+                leadId={lead.id}
+                ouverte={!!etatSchema?.ouverte}
+                sansSchema={
+                  etatSchema && commandeSansSchema(etatSchema.stageCode, validation?.statut)
+                    ? AVERTISSEMENT_SANS_SCHEMA
+                    : null
+                }
+                validation={
+                  validation
+                    ? {
+                        statut: validation.statut as StatutValidation,
+                        reponduAt: validation.reponduAt?.toISOString() ?? null,
+                        ip: validation.ip,
+                        schema: lireSchemaEnregistre(validation.schema),
+                        details: (validation.details as DetailsClient | null) ?? null,
+                        corrigeAt: validation.corrigeAt?.toISOString() ?? null,
+                        approuveeAt: validation.approuveeAt?.toISOString() ?? null,
+                        signeeAt: validation.signeeAt?.toISOString() ?? null,
+                        pdfDocumentId: validation.pdfDocumentId,
+                        signeeDocumentId: validation.signeeDocumentId,
+                        preuveDocumentId: validation.preuveDocumentId,
+                        prepareAt: validation.prepareAt?.toISOString() ?? null,
+                        prepareParNom: validation.prepareAt
+                          ? (profiles.find((m) => m.id === validation.preparePar)?.nom ?? null)
+                          : null,
+                      }
+                    : null
+                }
+                edition={
+                  editionSchema
+                    ? {
+                        options: editionSchema.options.map((o) => ({ id: o.id, label: o.label, type: o.type })),
+                        initiale: editionSchema.initiale,
+                        detailsInitiaux: editionSchema.detailsInitiaux,
+                      }
+                    : null
+                }
+                clientEmail={lead.email}
+                clientMobile={mobileFr(lead.telephone)}
+                libellesOptions={libellesOptions}
+                signature={{
+                  actif: docageConfigure(),
+                  test: docageModeTest(),
+                  statut: validation?.docageStatut ?? null,
+                  envoyeLe: validation?.docageEnvoyeAt?.toISOString() ?? null,
+                }}
+                fabricant={
+                  schemaFabricant
+                    ? { id: schemaFabricant.id, nom: schemaFabricant.nom, deposeLe: schemaFabricant.createdAt.toISOString() }
+                    : null
+                }
+              />
+            </div>
+          </Bloc>
+        ),
+        factures: facturation ? (
+          <Bloc
+            titre="Factures"
+            id="factures"
+            compteur={facturation.factures.filter((f) => f.statut !== "supprimee").length || null}
+            ouvert={ouvre("factures")}
+          >
+            <Facturation leadId={lead.id} pennylaneConfigured={!!process.env.PENNYLANE_API_KEY} etat={facturation} />
+          </Bloc>
+        ) : null,
+        paiements: (
+          <Bloc
+            titre="Paiements reçus"
+            id="paiements"
+            compteur={paiementsItems.length || null}
+            ouvert={ouvre("paiements")}
+            resume={ttc != null ? `${formatEurosCents(encaisse)} / ${formatEurosCents(ttc)} TTC` : "TTC ?"}
+          >
+            <Paiements leadId={lead.id} paiements={paiementsItems} ttc={ttc} echeancier={facturation?.echeancier ?? [40, 60]} />
+          </Bloc>
+        ),
+        dossier: (
+          <Bloc titre="Dossier administratif" ouvert={ouvre("dossier")} resume={lead.financeur ?? undefined}>
+            <DossierAdmin
+              leadId={lead.id}
+              montantTtc={lead.montantTtc}
+              ttcDuDevis={devisRef?.ttc ?? null}
+              financeur={lead.financeur}
+              mesure={lead.mesure}
+              factureSoldeClient={lead.factureSoldeClient}
+              factureSoldePoseur={lead.factureSoldePoseur}
+              dossierDateEnvoi={lead.dossierDateEnvoi}
+              soldeFacture={soldeFacture}
+            />
+          </Bloc>
+        ),
+        garanties: garantiesBloc,
+      }
+    : {};
+
+  const blocs: Partial<Record<CleBloc, React.ReactNode>> = {
+    devis: devisBloc,
+    coordonnees: coordonneesBloc,
+    meta: metaBloc,
+    produit: produitBloc,
+    documents: documentsBloc,
+    emails: emailsBloc,
+    origine: origineBloc,
+    ...blocsClient,
+  };
+  const rendre = (cles: CleBloc[]) =>
+    cles.map((k) => (blocs[k] ? <Fragment key={k}>{blocs[k]}</Fragment> : null));
+
   return (
     <main className="w-full flex-1 px-4 pt-4 pb-28 lg:px-6">
+      <OuvrirAncre />
       <div className="mx-auto w-full max-w-[1500px] space-y-4">
         {/* Barre supérieure */}
         <div className="flex items-center justify-between">
@@ -500,25 +782,17 @@ export default async function LeadPage({
           </Link>
           <div className="flex items-center gap-2">
             {isClient && !lead.deletedAt ? (
-              <a
-                href="#espace-client"
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
+              <a href="#espace-client" className={buttonVariants({ variant: "outline", size: "sm" })}>
                 Espace client
               </a>
             ) : null}
-            <Link
-              href={`/leads/${lead.id}/modifier`}
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
+            <Link href={`/leads/${lead.id}/modifier`} className={buttonVariants({ variant: "outline", size: "sm" })}>
               Tout modifier
             </Link>
           </div>
         </div>
 
-        {lead.deletedAt ? (
-          <CorbeilleBanner leadId={lead.id} deletedAt={lead.deletedAt} admin={admin} />
-        ) : null}
+        {lead.deletedAt ? <CorbeilleBanner leadId={lead.id} deletedAt={lead.deletedAt} admin={admin} /> : null}
 
         {!lead.assignedTo && !lead.deletedAt ? (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3">
@@ -534,18 +808,7 @@ export default async function LeadPage({
           </div>
         ) : null}
 
-        {choixDevisRequis ? (
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3">
-            <span className="text-sm font-semibold text-amber-800">
-              ⚠ {lead.devis.length} devis : lequel a été signé ?
-            </span>
-            <span className="text-xs text-amber-700">
-              Marque-le dans le bloc Devis — il fixe le montant et la base de facturation.
-            </span>
-          </div>
-        ) : null}
-
-        {/* EN-TÊTE : qui, où en est-on, quoi faire */}
+        {/* EN-TÊTE : qui, où en est-on */}
         <FicheHeader
           lead={lead}
           stage={lead.stage ? { nom: lead.stage.nom, couleur: lead.stage.couleur, cycle: lead.stage.cycle } : null}
@@ -562,6 +825,8 @@ export default async function LeadPage({
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
           {/* ---------------- TRAVAILLER ---------------- */}
           <div className="space-y-4 lg:col-span-3">
+            {!lead.deletedAt ? <AFaireMaintenant items={disp.aFaire} /> : null}
+
             <Card className="border-l-4 border-l-primary">
               <CardHeader className="pb-2">
                 <CardTitle className="text-base font-semibold text-foreground">
@@ -583,256 +848,62 @@ export default async function LeadPage({
                     prospection={cycle === 1}
                   />
                 ) : null}
-                <details className="group rounded-lg border border-border bg-muted/30 px-3 py-2">
-                  <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Changer d&apos;étape manuellement
-                    <span className="ml-2 font-normal normal-case tracking-normal">
-                      · actuelle : {lead.stage?.nom ?? "—"}
-                    </span>
-                  </summary>
-                  <div className="pt-3">
-                    <StageMover
-                      leadId={lead.id}
-                      stages={stages}
-                      currentStageId={lead.stageId}
-                      isClient={isClient}
-                    />
-                  </div>
-                </details>
+                <div className="flex flex-wrap items-start gap-2">
+                  <details className="group min-w-0 flex-1 rounded-lg border border-border bg-muted/30 px-3 py-2">
+                    <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Changer d&apos;étape
+                      <span className="ml-2 font-normal normal-case tracking-normal">· actuelle : {lead.stage?.nom ?? "—"}</span>
+                    </summary>
+                    <div className="pt-3">
+                      <StageMover leadId={lead.id} stages={stages} currentStageId={lead.stageId} isClient={isClient} />
+                    </div>
+                  </details>
+                </div>
                 <EmailCompose
                   leadId={lead.id}
                   nom={lead.nom}
                   email={lead.email}
                   configured={emailConfigured}
+                  googleActif={!!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET}
                   connectedEmail={connectedEmail}
                   senderFrom={senderFrom}
                 />
               </CardContent>
             </Card>
 
+            {rendre(disp.priorite)}
+
             <Card className="border-l-4 border-l-brand">
               <CardHeader className="pb-2">
                 <CardTitle className="text-base font-semibold text-foreground">
-                  Fil de la fiche
+                  {isClient ? "Historique" : "Fil de la fiche"}
                   <span className="ml-2 text-xs font-normal text-muted-foreground">
-                    notes, appels, RDV, étapes, devis, paiements — tout au même endroit
+                    {isClient
+                      ? "étapes, emails, documents, paiements, messages du client"
+                      : "notes, appels, RDV, étapes, devis — tout au même endroit"}
                   </span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <NoteComposer leadId={lead.id} profiles={profiles.filter((p) => p.actif)} currentUserId={user?.id ?? null} />
+                {disp.notes ? (
+                  <NoteComposer leadId={lead.id} profiles={profiles.filter((p) => p.actif)} currentUserId={user?.id ?? null} />
+                ) : null}
                 <FilActivite
                   items={fil}
                   handles={handles}
                   today={today}
                   recuLe={lead.createdAt}
                   source={lead.source}
+                  limite={disp.limiteFil}
                 />
               </CardContent>
             </Card>
           </div>
 
           {/* ---------------- CONTEXTE ---------------- */}
-          <div className="space-y-4 lg:col-span-2">
+          <div className="space-y-3 lg:col-span-2">
             {autresFichesBloc}
-
-            <Bloc titre={isClient ? "Coordonnées" : "Coordonnées & projet"}>
-              <ChampsEditables
-                leadId={lead.id}
-                champs={
-                  isClient
-                    ? [
-                        { key: "nom", label: "Nom", value: lead.nom, full: true },
-                        { key: "telephone", label: "Téléphone", value: lead.telephone, type: "tel" },
-                        { key: "email", label: "Email", value: lead.email, type: "email" },
-                        { key: "adresse", label: "Adresse", value: lead.adresse, full: true },
-                        { key: "codePostal", label: "Code postal", value: lead.codePostal },
-                        { key: "ville", label: "Ville", value: lead.ville },
-                        // Client professionnel : raison sociale + SIRET + TVA → devis / factures.
-                        { key: "entreprise", label: "Société (si pro)", value: lead.entreprise },
-                        { key: "siret", label: "SIRET", value: lead.siret },
-                        { key: "tvaIntracom", label: "N° TVA intracom", value: lead.tvaIntracom },
-                      ]
-                    : [
-                        // Prospect : pas de ville (seul le code postal est fiable) ;
-                        // « type de projet » = les dimensions de la pergola demandées.
-                        { key: "nom", label: "Nom", value: lead.nom },
-                        { key: "entreprise", label: "Société (si pro)", value: lead.entreprise },
-                        { key: "siret", label: "SIRET", value: lead.siret },
-                        { key: "tvaIntracom", label: "N° TVA intracom", value: lead.tvaIntracom },
-                        { key: "telephone", label: "Téléphone", value: lead.telephone, type: "tel" },
-                        { key: "email", label: "Email", value: lead.email, type: "email" },
-                        { key: "codePostal", label: "Code postal", value: lead.codePostal },
-                        // Meta envoie les dimensions dans `dimensions` (type_projet reste vide).
-                        { key: "dimensions", label: "Dimensions de la pergola", value: lead.dimensions ?? lead.typeProjet },
-                        { key: "dateSouhaiteeAppel", label: "Créneau d'appel souhaité", value: lead.dateSouhaiteeAppel },
-                        { key: "dateInstallation", label: "Installation souhaitée", value: lead.dateInstallation },
-                      ]
-                }
-              />
-            </Bloc>
-
-            {!isClient && reponsesMeta.length > 0 ? (
-              <Bloc titre="Autres réponses du formulaire" compteur={reponsesMeta.length}>
-                <MetaReponses payload={lead.rawPayload} />
-              </Bloc>
-            ) : null}
-
-            {isClient ? (
-              <>
-                <Bloc titre="Chantier — planning & équipe" id="chantier" accent>
-                  <Chantier
-                    leadId={lead.id}
-                    profiles={membresChoix}
-                    poseurs={poseurs}
-                    poseurId={lead.poseurId}
-                    adresseClient={adresseClient}
-                    values={{
-                      dateMetre: lead.dateMetre,
-                      dateCommande: lead.dateCommande,
-                      dateLivraisonPrevue: lead.dateLivraisonPrevue,
-                      dateLivraisonPrevueFin: lead.dateLivraisonPrevueFin,
-                      dateLivraisonReelle: lead.dateLivraisonReelle,
-                      datePosePrevue: lead.datePosePrevue,
-                      datePoseReelle: lead.datePoseReelle,
-                      poseAssignedTo: lead.poseAssignedTo,
-                      equipePose: lead.equipePose,
-                      fournisseur: lead.fournisseur,
-                      refCommande: lead.refCommande,
-                      adressePose: lead.adressePose,
-                    }}
-                  />
-                </Bloc>
-                <Bloc titre="Métré" id="metre">
-                  <MetreForm
-                    leadId={lead.id}
-                    metre={metreComplet(metre) ? metre : null}
-                    prerempli={metreDepuisDevis(pergolaRef)}
-                    ecarts={ecartsMetre(metre, pergolaRef)}
-                    ancienTexte={lead.mesure}
-                  />
-                </Bloc>
-                <Bloc titre="Espace client" id="espace-client" accent>
-                  <EspaceClient
-                    leadId={lead.id}
-                    emailClient={lead.email}
-                    emailActif={await emailDisponible()}
-                    acces={
-                      accesEspace
-                        ? {
-                            jeton: accesEspace.jeton,
-                            createdAt: accesEspace.createdAt.toISOString(),
-                            expiresAt: accesEspace.expiresAt?.toISOString() ?? null,
-                            derniereVisite: accesEspace.derniereVisite?.toISOString() ?? null,
-                            nbVisites: accesEspace.nbVisites,
-                          }
-                        : null
-                    }
-                  />
-                  <div className="mt-3">
-                    <ValidationChantier
-                      leadId={lead.id}
-                      ouverte={!!etatSchema?.ouverte}
-                      sansSchema={
-                        etatSchema && commandeSansSchema(etatSchema.stageCode, validation?.statut)
-                          ? AVERTISSEMENT_SANS_SCHEMA
-                          : null
-                      }
-                      validation={
-                        validation
-                          ? {
-                              statut: validation.statut as StatutValidation,
-                              reponduAt: validation.reponduAt?.toISOString() ?? null,
-                              ip: validation.ip,
-                              schema: lireSchemaEnregistre(validation.schema),
-                              details: (validation.details as DetailsClient | null) ?? null,
-                              corrigeAt: validation.corrigeAt?.toISOString() ?? null,
-                              approuveeAt: validation.approuveeAt?.toISOString() ?? null,
-                              signeeAt: validation.signeeAt?.toISOString() ?? null,
-                              pdfDocumentId: validation.pdfDocumentId,
-                              signeeDocumentId: validation.signeeDocumentId,
-                              preuveDocumentId: validation.preuveDocumentId,
-                              prepareAt: validation.prepareAt?.toISOString() ?? null,
-                              prepareParNom: validation.prepareAt
-                                ? (profiles.find((m) => m.id === validation.preparePar)?.nom ?? null)
-                                : null,
-                            }
-                          : null
-                      }
-                      edition={
-                        editionSchema
-                          ? {
-                              options: editionSchema.options.map((o) => ({ id: o.id, label: o.label, type: o.type })),
-                              initiale: editionSchema.initiale,
-                              detailsInitiaux: editionSchema.detailsInitiaux,
-                            }
-                          : null
-                      }
-                      clientEmail={lead.email}
-                      clientMobile={mobileFr(lead.telephone)}
-                      libellesOptions={libellesOptions}
-                      signature={{
-                        actif: docageConfigure(),
-                        test: docageModeTest(),
-                        statut: validation?.docageStatut ?? null,
-                        envoyeLe: validation?.docageEnvoyeAt?.toISOString() ?? null,
-                      }}
-                      fabricant={
-                        schemaFabricant
-                          ? { id: schemaFabricant.id, nom: schemaFabricant.nom, deposeLe: schemaFabricant.createdAt.toISOString() }
-                          : null
-                      }
-                    />
-                  </div>
-                </Bloc>
-                <div id="argent" className="space-y-4">
-                  {devisBloc}
-                  {facturation ? (
-                    <Bloc titre="Factures" compteur={facturation.factures.filter((f) => f.statut !== "supprimee").length || null}>
-                      <Facturation
-                        leadId={lead.id}
-                        pennylaneConfigured={!!process.env.PENNYLANE_API_KEY}
-                        etat={facturation}
-                      />
-                    </Bloc>
-                  ) : null}
-                  <Bloc titre="Paiements reçus" compteur={paiementsItems.length || null}>
-                    <Paiements
-                      leadId={lead.id}
-                      paiements={paiementsItems}
-                      ttc={ttc}
-                      echeancier={facturation?.echeancier ?? [40, 60]}
-                    />
-                  </Bloc>
-                  <Bloc titre="Dossier administratif">
-                    <DossierAdmin
-                      leadId={lead.id}
-                      montantTtc={lead.montantTtc}
-                      ttcDuDevis={devisRef?.ttc ?? null}
-                      financeur={lead.financeur}
-                      mesure={lead.mesure}
-                      factureSoldeClient={lead.factureSoldeClient}
-                      factureSoldePoseur={lead.factureSoldePoseur}
-                      dossierDateEnvoi={lead.dossierDateEnvoi}
-                      soldeFacture={soldeFacture}
-                    />
-                  </Bloc>
-                </div>
-                {documentsBloc}
-                {produitBloc}
-                {garantiesBloc}
-                {emailsBloc}
-                {origineBloc}
-              </>
-            ) : (
-              <>
-                {devisBloc}
-                {produitBloc}
-                {documentsBloc}
-                {emailsBloc}
-                {origineBloc}
-              </>
-            )}
+            {rendre(disp.contexte)}
           </div>
         </div>
       </div>

@@ -90,6 +90,7 @@ export function FilActivite({
   today,
   recuLe,
   source,
+  limite,
 }: {
   items: FilItem[];
   /** Handles @ valides (minuscule) pour la mise en évidence des mentions. */
@@ -97,26 +98,26 @@ export function FilActivite({
   today: string; // YYYY-MM-DD Paris
   recuLe: Date | string;
   source: string | null;
+  /** N dernières entrées visibles, le reste sous « Voir tout ». */
+  limite?: number;
 }) {
   const sorted = [...items].sort(
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
   );
-  // Regroupement par jour.
-  const groupes: { label: string; items: FilItem[] }[] = [];
-  for (const it of sorted) {
-    const label = jourLabel(new Date(it.date), today);
-    const g = groupes[groupes.length - 1];
-    if (g && g.label === label) g.items.push(it);
-    else groupes.push({ label, items: [it] });
-  }
-
-  return (
-    <div className="space-y-4">
-      {groupes.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Aucune activité pour l&apos;instant — une note ou une action apparaîtra ici.
-        </p>
-      ) : null}
+  const visibles = limite && sorted.length > limite ? sorted.slice(0, limite) : sorted;
+  const reste = sorted.slice(visibles.length);
+  const parJour = (liste: FilItem[]) => {
+    const groupes: { label: string; items: FilItem[] }[] = [];
+    for (const it of liste) {
+      const label = jourLabel(new Date(it.date), today);
+      const g = groupes[groupes.length - 1];
+      if (g && g.label === label) g.items.push(it);
+      else groupes.push({ label, items: [it] });
+    }
+    return groupes;
+  };
+  const rendu = (groupes: { label: string; items: FilItem[] }[]) => (
+    <>
       {groupes.map((g) => (
         <div key={g.label}>
           <div className="text-eyebrow mb-1.5 text-muted-foreground">{g.label}</div>
@@ -168,6 +169,26 @@ export function FilActivite({
           </ol>
         </div>
       ))}
+    </>
+  );
+
+  return (
+    <div className="space-y-4">
+      {sorted.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Aucune activité pour l&apos;instant — une note ou une action apparaîtra ici.
+        </p>
+      ) : null}
+      {rendu(parJour(visibles))}
+      {reste.length ? (
+        <details className="group space-y-4">
+          <summary className="cursor-pointer list-none text-xs font-semibold text-primary hover:underline">
+            <span className="group-open:hidden">Voir tout l&apos;historique ({reste.length} de plus)</span>
+            <span className="hidden group-open:inline">Masquer l&apos;historique</span>
+          </summary>
+          <div className="mt-4 space-y-4">{rendu(parJour(reste))}</div>
+        </details>
+      ) : null}
       {/* Origine : toujours en bas du fil */}
       <div className="ml-2 border-l border-dashed border-border pl-4 text-xs text-muted-foreground">
         Reçu le{" "}

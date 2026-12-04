@@ -14,6 +14,7 @@ export function EmailCompose({
   nom,
   email,
   configured,
+  googleActif = true,
   connectedEmail,
   senderFrom,
 }: {
@@ -21,6 +22,8 @@ export function EmailCompose({
   nom: string;
   email: string | null;
   configured: boolean;
+  /** Application Google (OAuth) configurée sur le serveur. */
+  googleActif?: boolean;
   connectedEmail?: string | null;
   senderFrom?: string | null;
 }) {
@@ -72,11 +75,16 @@ export function EmailCompose({
   }
 
   if (!configured) {
+    // Google non configuré sur ce serveur (ex. poste de dev) : rien à proposer.
+    if (!googleActif) return null;
     return (
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Mail className="size-3.5" />
-        Envoi d&apos;email à configurer (OAuth Google : <code>GOOGLE_CLIENT_ID</code>,{" "}
-        <code>GOOGLE_CLIENT_SECRET</code> et un expéditeur pour ton adresse, cf. .env.example).
+        Pour écrire au client depuis la fiche, connectez votre boîte Google dans{" "}
+        <a href="/reglages/google" className="font-semibold text-primary hover:underline">
+          Réglages → Boîtes Google
+        </a>
+        .
       </p>
     );
   }

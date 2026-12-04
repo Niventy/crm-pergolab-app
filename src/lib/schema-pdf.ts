@@ -210,9 +210,9 @@ export async function genererSchemaPdf(d: DonneesSchemaPdf): Promise<Uint8Array>
   if (d.verifiePar) ecrire(`Configuration vérifiée par ${d.verifiePar} (${d.entreprise.raisonSociale || "Pergolab"}).`, { taille: 9, couleur: GRIS });
 
   // Cadre de signature (le champ de signature électronique se place dedans).
-  place(130);
+  place(160);
   y -= 16;
-  const hCadre = 100;
+  const hCadre = 130; // le cachet Docage fait ~190 × 105 pt
   page.drawText(propre("Signature du client, précédée de la mention « Bon pour accord »"), {
     x: MARGE,
     y: y - 9,
@@ -231,7 +231,7 @@ export async function genererSchemaPdf(d: DonneesSchemaPdf): Promise<Uint8Array>
   });
   if (d.baliseSignature) {
     // Texte blanc minuscule : invisible à l'œil, lu par Docage pour poser la signature.
-    page.drawText(d.baliseSignature, { x: MARGE + 8, y: y - hCadre + 12, size: 4, font: f, color: rgb(1, 1, 1) });
+    page.drawText(d.baliseSignature, { x: MARGE + 8, y: y - hCadre + 8, size: 4, font: f, color: rgb(1, 1, 1) });
   }
   page.drawText(propre(`Nom : ${d.client.nom}`), { x: MARGE + utile / 2 + 16, y: y - 14, size: 9, font: f, color: NOIR });
   page.drawText("Date :", { x: MARGE + utile / 2 + 16, y: y - 32, size: 9, font: f, color: NOIR });
