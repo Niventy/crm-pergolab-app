@@ -92,6 +92,8 @@ export async function creerParcoursSignature(o: {
   externalId?: string;
   joursAvantExpiration?: number;
   lancer?: boolean;
+  /** Objet + message de l'email d'invitation (sinon modèle Docage du compte). */
+  email?: { objet: string; message: string };
 }): Promise<ParcoursCree> {
   const ids: ParcoursCree = { transactionId: randomUUID(), fileId: randomUUID(), memberId: randomUUID() };
   const membre = "Client";
@@ -106,6 +108,16 @@ export async function creerParcoursSignature(o: {
     IsTest: o.test ? "true" : "false",
     ...(o.externalId ? { ExternalId: o.externalId } : {}),
     ...(o.joursAvantExpiration ? { DaysBeforeEnding: String(o.joursAvantExpiration) } : {}),
+    // Email d'invitation personnalisé (objet + message), le reste suit le modèle du compte.
+    ...(o.email
+      ? {
+          InvitationEmailSubject: o.email.objet,
+          InvitationEmailBody: o.email.message,
+          MailSettings: {
+            TransactionMemberMailSettings: { Start: { MailSubject: o.email.objet, MailNote: o.email.message } },
+          },
+        }
+      : {}),
     TransactionFiles: [
       { Id: ids.fileId, FileName: o.nomFichier, FriendlyName: fichier, TransactionId: ids.transactionId },
     ],

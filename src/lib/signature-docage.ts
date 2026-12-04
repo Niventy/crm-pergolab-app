@@ -59,6 +59,26 @@ export function mobileFr(tel: string | null | undefined): string | null {
   return /^[67]\d{8}$/.test(d) ? `+33${d}` : null;
 }
 
+/** Objet + message de l'invitation Docage (mise en page = modèle du compte Docage). */
+export function emailInvitation(prenom: string, canal: "SMS" | "email"): { objet: string; message: string } {
+  return {
+    objet: "Pergolab — votre schéma de production à valider et signer",
+    message: [
+      `Bonjour ${prenom},`,
+      "",
+      "Suite à la visite de métré, voici le schéma de production de votre pergola, établi par notre fabricant.",
+      "Merci de bien le vérifier : dimensions, coloris, type de pose et équipements.",
+      "",
+      `Si tout est conforme, signez-le en ligne avec le bouton ci-dessous : un code de confirmation vous sera envoyé par ${canal}.`,
+      "Votre signature lance la fabrication.",
+      "",
+      "Une question ou une modification ? Répondez simplement à cet email.",
+      "",
+      "L'équipe Pergolab",
+    ].join("\n"),
+  };
+}
+
 /** Docage exige prénom ET nom : « Jean Dupont » → Jean / Dupont ; un seul mot → les deux. */
 export function prenomNom(complet: string): { prenom: string; nom: string } {
   const mots = complet.replace(/\(.*?\)/g, " ").trim().split(/\s+/).filter(Boolean);
@@ -158,6 +178,7 @@ export async function envoyerEnSignature(
       test: docageModeTest(),
       externalId: courante.id,
       joursAvantExpiration: 15,
+      email: emailInvitation(prenomNom(lead.nom).prenom, mobile ? "SMS" : "email"),
     });
   } catch (e) {
     console.error("[signature-docage] création", e instanceof DocageError ? `${e.message} ${e.corps}` : e);

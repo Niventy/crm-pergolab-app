@@ -122,9 +122,8 @@ export function AppNav({
         </button>
 
         <Link href="/kanban" className="flex shrink-0 items-center gap-2">
-          <span className="text-display text-lg leading-none text-primary">
-            PERGOLAB
-          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element -- logo statique, déjà dimensionné */}
+          <img src="/logo-pergolab-horizontal.png" alt="Pergolab" width={593} height={96} className="h-6 w-auto" />
           <span className="rounded bg-brand px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-brand-foreground">
             CRM
           </span>
