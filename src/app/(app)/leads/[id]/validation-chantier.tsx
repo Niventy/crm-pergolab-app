@@ -221,6 +221,19 @@ export function ValidationChantier({
               Préparer le plan l&apos;ouvre aussi au client, pré-rempli avec ta version.
             </p>
           ) : null}
+          {signature.actif ? (
+            <>
+              {/* Circuit direct : schéma du constructeur → la cliente vérifie tout et signe. */}
+              <SchemaFabricant leadId={leadId} fabricant={fabricant} />
+              <EnvoiSignatureDocage
+                leadId={leadId}
+                signature={signature}
+                fabricant={fabricant}
+                clientEmail={clientEmail}
+                clientMobile={clientMobile}
+              />
+            </>
+          ) : null}
         </div>
       ) : (
         <>

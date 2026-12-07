@@ -16,12 +16,13 @@
 // + preuve joints automatiquement).
 
 import { and, desc, eq, inArray } from "drizzle-orm";
+import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { db } from "@/db";
-import { documents, echanges, leads, validationsChantier } from "@/db/schema";
-import { validationCourante } from "@/lib/chantier-validation-server";
-import { lireSchemaEnregistre } from "@/lib/schema-production";
-import { BUCKET_DOCUMENTS, construirePdfSchema } from "@/lib/schema-a-signer";
+import { comptesGoogle, documents, echanges, leads, profiles, validationsChantier } from "@/db/schema";
+import { donneesConfigurateur, validationCourante } from "@/lib/chantier-validation-server";
+import { ecartsConfig, lireSchemaEnregistre, resumeConfig } from "@/lib/schema-production";
+import { BUCKET_DOCUMENTS, construirePdfSchema, envoyerAvecPdf } from "@/lib/schema-a-signer";
 import {
   annulerParcours,
   creerParcoursSignature,
@@ -37,6 +38,7 @@ import {
 import { notifier } from "@/lib/notifications";
 import { resolveSender } from "@/lib/email-sender";
 import { escapeHtml, envoyerGmail } from "@/lib/gmail";
+import { formatHorodatage } from "@/lib/format";
 import { assurerLienAcces } from "@/lib/espace-client-email";
 
 export const CATEGORIE_SCHEMA_FABRICANT = "schema_fabricant";
@@ -144,11 +146,35 @@ export async function envoyerEnSignature(
   opts: { origin: string | null; documentsIds?: string[] } = { origin: null },
 ): Promise<Res> {
   if (!docageConfigure()) return ko("Docage n'est pas configuré (DOCAGE_API_EMAIL / DOCAGE_API_KEY).");
-  const courante = await validationCourante(leadId);
-  if (courante?.statut !== "approuvee") return ko("Le schéma doit d'abord être vérifié (« Vérifié : générer le PDF »).");
-  if (courante.docageTransactionId && courante.docageStatut === "en_cours")
+  // Le schéma du FABRICANT peut partir en signature directement (le client
+  // valide tout en signant), sans attendre qu'il ait validé son plan dans
+  // l'espace : validation « demandee » (ou aucune, créée ici) acceptée.
+  let courante = await validationCourante(leadId);
+  if (courante && !["demandee", "validee", "approuvee"].includes(courante.statut))
+    return ko("Le schéma est déjà signé.");
+  if (courante?.statut === "validee")
+    return ko("Le client a envoyé son plan : vérifiez-le d'abord (« Vérifié : générer le PDF »).");
+  if (courante?.docageTransactionId && courante.docageStatut === "en_cours")
     return ko("Une signature est déjà en cours : relancez ou annulez-la.");
-  const schema = lireSchemaEnregistre(courante.schema);
+  if (!courante) {
+    [courante] = await db
+      .insert(validationsChantier)
+      .values({ leadId, statut: "demandee", points: [], demandeePar: acteur.id })
+      .returning();
+  }
+  const direct = courante.statut === "demandee";
+  // Récapitulatif du PDF : plan préparé / envoyé, sinon devis signé + métré.
+  let schema = lireSchemaEnregistre(courante.schema);
+  if (!schema && direct) {
+    const donnees = await donneesConfigurateur(leadId);
+    if (donnees)
+      schema = {
+        config: donnees.initiale,
+        reference: donnees.reference,
+        ecarts: ecartsConfig(donnees.initiale, donnees.reference, donnees.options),
+        resume: resumeConfig(donnees.initiale, donnees.options),
+      };
+  }
   if (!schema) return ko("Schéma illisible.");
   const [lead] = await db
     .select({ nom: leads.nom, email: leads.email, telephone: leads.telephone, assignedTo: leads.assignedTo })
@@ -236,6 +262,8 @@ export async function envoyerEnSignature(
   await db
     .update(validationsChantier)
     .set({
+      // Envoi direct : le schéma passe « en signature » sans validation préalable du client.
+      ...(direct ? { statut: "approuvee", approuveeAt: new Date(), approuveePar: acteur.id, schema } : {}),
       pdfDocumentId: pdfId,
       docageTransactionId: ids.transactionId,
       docageFileId: ids.fileId,
@@ -492,6 +520,16 @@ export async function synchroniserSignature(
         acteurId,
         message: `${lead.nom} : schéma de production signé — la commande fournisseur peut partir`,
       });
+    // Email à toute l'équipe (PDF signé joint), après la réponse : jamais bloquant.
+    const envoi = () =>
+      emailEquipeSchemaSigne({ leadId: v.leadId, nom: lead?.nom ?? "Client", reference, signe, expediteurId: v.docageEnvoyePar }).catch((e) =>
+        console.error("[signature-docage] email équipe", e),
+      );
+    try {
+      after(envoi);
+    } catch {
+      void envoi(); // hors requête (script) : envoi direct
+    }
     return { ok: true, error: null, statut };
   }
 
@@ -514,6 +552,60 @@ export async function synchroniserSignature(
       });
   }
   return { ok: true, error: null, statut };
+}
+
+/** URL publique du CRM (liens dans les emails internes). */
+function urlCrm(): string {
+  const u = process.env.NEXT_PUBLIC_APP_URL?.trim() || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "");
+  return u.replace(/\/$/, "");
+}
+
+/**
+ * « Schéma signé » : email à TOUTE l'équipe active, sur la boîte Google connectée
+ * de chacun (le login CRM peut être une adresse disparue, ex. adv@ → Myriam),
+ * sinon son email de connexion. Envoyé depuis la boîte de l'ADV qui a lancé la
+ * signature, sinon la 1ʳᵉ boîte connectée. PDF signé en pièce jointe.
+ */
+async function emailEquipeSchemaSigne(o: {
+  leadId: string;
+  nom: string;
+  reference: string;
+  signe: Uint8Array;
+  expediteurId: string | null;
+}) {
+  const equipe = await db
+    .select({ id: profiles.id, email: profiles.email, boite: comptesGoogle.email })
+    .from(profiles)
+    .leftJoin(comptesGoogle, eq(comptesGoogle.userId, profiles.id))
+    .where(eq(profiles.actif, true));
+  const to = [...new Set(equipe.map((p) => (p.boite ?? p.email)?.trim().toLowerCase()).filter((e): e is string => !!e?.includes("@")))];
+  if (!to.length) return;
+  const [boite] = o.expediteurId
+    ? await db.select().from(comptesGoogle).where(eq(comptesGoogle.userId, o.expediteurId)).limit(1)
+    : [undefined];
+  const compte = boite
+    ? { from: boite.nom ? `${boite.nom} <${boite.email}>` : boite.email, refreshToken: boite.refreshToken }
+    : await resolveSender(null);
+  if (!compte) return;
+  const base = urlCrm();
+  const fiche = base ? `${base}/leads/${o.leadId}` : null;
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#1f2937">
+  <p style="font-size:18px;font-weight:bold;color:#15803d;margin:0 0 10px">✅ Schéma de production signé</p>
+  <p style="font-size:15px;line-height:1.5"><b>${escapeHtml(o.nom)}</b> a signé électroniquement son schéma de production (réf. ${escapeHtml(o.reference)}) le ${escapeHtml(formatHorodatage(new Date()))}.${docageModeTest() ? " <i>(mode TEST Docage, sans valeur juridique)</i>" : ""}</p>
+  <p style="font-size:15px;line-height:1.5"><b>Prochaine étape :</b> passer la commande fournisseur, puis cliquer « Commande passée » sur la fiche.</p>
+  <p style="font-size:14px;line-height:1.5">Le PDF signé est joint ; il est aussi sur la fiche avec la preuve de signature, et dans l'espace client.</p>
+  ${fiche ? `<p style="text-align:center;margin:24px 0"><a href="${escapeHtml(fiche)}" style="background:#1e3a2f;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:8px;display:inline-block">Ouvrir la fiche</a></p>` : ""}
+  <p style="font-size:12px;color:#6b7280">Email automatique du CRM Pergolab.</p>
+</div>`;
+  const ok = await envoyerAvecPdf({
+    from: compte.from,
+    refreshToken: compte.refreshToken,
+    to: to.join(", "),
+    subject: `✅ Schéma signé — ${o.nom}`,
+    html,
+    pdf: { base64: Buffer.from(o.signe).toString("base64"), nom: `Schéma signé — ${o.nom} — ${o.reference}.pdf` },
+  });
+  if (!ok) console.error(`[signature-docage] email équipe non envoyé (${o.leadId})`);
 }
 
 export async function relancerSignature(leadId: string): Promise<Res> {

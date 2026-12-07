@@ -293,9 +293,10 @@ export async function revenirVerification(leadId: string) {
   const courante = await validationCourante(leadId);
   if (courante?.statut !== "approuvee") return { ok: false as const, error: "Aucune signature en cours." };
   if (courante.docageTransactionId) await annulerSignature(leadId);
+  // Envoyé directement (le client n'avait rien validé) : retour à « demandee ».
   await db
     .update(validationsChantier)
-    .set({ statut: "validee", approuveeAt: null, approuveePar: null, pdfDocumentId: null })
+    .set({ statut: courante.reponduAt ? "validee" : "demandee", approuveeAt: null, approuveePar: null, pdfDocumentId: null })
     .where(and(eq(validationsChantier.id, courante.id), eq(validationsChantier.statut, "approuvee")));
   await db.insert(echanges).values({
     leadId,

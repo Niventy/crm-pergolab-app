@@ -233,7 +233,11 @@ recherche ⌘K et de la Liste (bouton « afficher »).
   signature » → PDF RÉGÉNÉRÉ (image du fabricant en pleine page 1, balise blanche `{{TransactionMember[Client]_Signature}}`
   dans le cadre = emplacement de signature, `Pages: "TXT"`) → parcours Docage (`CreateFullTransaction`, nos GUID, code
   SMS si mobile 06/07 `mobileFr`, sinon email ; 15 j). Colonnes `validations_chantier.docage_*` + `preuve_document_id`
-  (migration 0054). Suivi : webhook PUBLIC `/api/docage/webhook?token=DOCAGE_WEBHOOK_SECRET` (Docage ne signe pas → on
+  (migration 0054). **Envoi DIRECT (07/12/2026)** : le dépôt du schéma du fabricant + « Envoyer au client pour
+  signature » sont proposés dès la validation `demandee` (ou sans validation, créée à l'envoi) — la cliente vérifie
+  tout et signe, sans valider son plan avant ; la validation passe alors en `approuvee` (récap = plan préparé, sinon
+  devis signé + métré) ; « Revenir à la vérification » la remet en `demandee` si le client n'avait rien envoyé.
+  Suivi : webhook PUBLIC `/api/docage/webhook?token=DOCAGE_WEBHOOK_SECRET` (Docage ne signe pas → on
   RELIT toujours le statut, `synchroniserSignature`, client service_role) + bouton « Vérifier le statut » ; signé → PDF
   signé (`schema_signe`, partagé client) + preuve (`preuve_signature`, interne) joints, statut `signee`, notification.
   Refus / expiration → bandeau + notification, « Renvoyer ». Statuts Docage comparés par NOM (`normaliserStatut`).
@@ -250,6 +254,9 @@ recherche ⌘K et de la Liste (bouton « afficher »).
   Sans boîte Gmail de l'ADV : ancien mode (invitation Docage personnalisée). `parcoursComplet` = GET `/Transactions/{id}`.
   Code SMS REFUSÉ par Docage tant que l'organisation est « hors production » (compte démo) → repli automatique sur le
   code par email, brouillon refusé annulé ; canal retenu dans `docage_code_par` (0058) ; erreur Docage lisible au toast.
+  Schéma SIGNÉ → email « ✅ Schéma signé — <client> » à toute l'équipe ACTIVE (boîte Google connectée de chacun, sinon
+  login), PDF signé joint, depuis la boîte de l'ADV qui a envoyé (`emailEquipeSchemaSigne`, dans `after()`, une seule
+  fois grâce à la garde `statut = approuvee`). Lien fiche = `NEXT_PUBLIC_APP_URL` sinon `VERCEL_PROJECT_PRODUCTION_URL`.
   Avec Docage : plus de Drive ni d'email « presque validé » ; l'email ADV après validation client dit « déposer le schéma
   du fabricant puis Envoyer en signature ». Les emails au client partent de DOCAGE (compte email de la conseillère
   connecté dans Docage, modèle d'invitation Pergolab), pas du CRM. `DOCAGE_TEST=1` = parcours sans crédit ni valeur

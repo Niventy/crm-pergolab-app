@@ -101,8 +101,8 @@ export async function construirePdfSchema(
   return { bytes, reference };
 }
 
-// Email HTML + PDF en pièce jointe (API Gmail).
-async function envoyerAvecPdf(opts: {
+// Email HTML + PDF en pièce jointe (API Gmail). `to` : une ou plusieurs adresses (« a, b »).
+export async function envoyerAvecPdf(opts: {
   from: string;
   refreshToken: string;
   to: string;
