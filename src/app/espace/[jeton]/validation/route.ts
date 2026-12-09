@@ -14,6 +14,7 @@ import {
   resumeDetails,
   type SchemaEnregistre,
 } from "@/lib/schema-production";
+import { urlPublique } from "@/lib/url-publique";
 
 // Le client envoie SA configuration (configurateur de l'espace client) : elle
 // devient le schéma de production validé (statut « validee »), avec les écarts
@@ -114,9 +115,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ jeton: 
 
   // Conforme au devis → PDF à signer généré + email à l'ADV (pièce jointe) ;
   // écarts → email « à vérifier ». Après la réponse : le client n'attend pas.
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  const proto = req.headers.get("x-forwarded-proto") ?? (host?.startsWith("localhost") ? "http" : "https");
-  const base = host ? `${proto}://${host}` : new URL(req.url).origin;
+  const base =
+    urlPublique(req.headers.get("x-forwarded-host") ?? req.headers.get("host"), req.headers.get("x-forwarded-proto")) ??
+    new URL(req.url).origin;
   after(() => apresValidationClient(leadId, base));
 
   return NextResponse.json({ ok: true });

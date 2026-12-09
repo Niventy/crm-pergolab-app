@@ -18,6 +18,7 @@ import {
   synchroniserSignature,
 } from "@/lib/signature-docage";
 import { DocageError } from "@/lib/docage";
+import { urlPublique } from "@/lib/url-publique";
 
 // Signature électronique du schéma de production (Docage) depuis la fiche.
 
@@ -35,10 +36,7 @@ async function moi() {
 // Adresse publique du CRM (liens de l'espace client et retour de signature Docage).
 async function origine(): Promise<string | null> {
   const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host");
-  if (!host) return null;
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  return `${proto}://${host}`;
+  return urlPublique(h.get("x-forwarded-host") ?? h.get("host"), h.get("x-forwarded-proto"));
 }
 
 const TYPES_IMAGE = ["image/png", "image/jpeg"];

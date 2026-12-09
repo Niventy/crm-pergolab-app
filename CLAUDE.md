@@ -257,6 +257,9 @@ recherche ⌘K et de la Liste (bouton « afficher »).
   Schéma SIGNÉ → email « ✅ Schéma signé — <client> » à toute l'équipe ACTIVE (boîte Google connectée de chacun, sinon
   login), PDF signé joint, depuis la boîte de l'ADV qui a envoyé (`emailEquipeSchemaSigne`, dans `after()`, une seule
   fois grâce à la garde `statut = approuvee`). Lien fiche = `NEXT_PUBLIC_APP_URL` sinon `VERCEL_PROJECT_PRODUCTION_URL`.
+  **Liens envoyés aux clients** (accès espace, signature, retour Docage) : `lib/url-publique.ts` → `NEXT_PUBLIC_APP_URL`
+  (= `https://espace.pergolab.fr`, CNAME OVH → Vercel, 09/12/2026) sinon hôte de la requête. Raison : SFR a rejeté
+  (« 550 5.7.1 rejected per SPAM policy ») un email contenant un lien `*.vercel.app`.
   Avec Docage : plus de Drive ni d'email « presque validé » ; l'email ADV après validation client dit « déposer le schéma
   du fabricant puis Envoyer en signature ». Les emails au client partent de DOCAGE (compte email de la conseillère
   connecté dans Docage, modèle d'invitation Pergolab), pas du CRM. `DOCAGE_TEST=1` = parcours sans crédit ni valeur

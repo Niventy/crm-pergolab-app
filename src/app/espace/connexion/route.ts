@@ -5,6 +5,7 @@ import { leads, stages } from "@/db/schema";
 import { lienActif } from "@/lib/espace-client";
 import { DELAI_RENVOI_MS, envoyerLienAcces } from "@/lib/espace-client-email";
 import { emailDisponible } from "@/lib/espace-client-config";
+import { urlPubliqueConfiguree } from "@/lib/url-publique";
 
 // Page de connexion de l'espace client : le client saisit son email ; s'il a un
 // projet SIGNÉ (fiche client non supprimée), on lui envoie son lien d'accès par
@@ -47,7 +48,7 @@ export async function POST(req: Request) {
     for (const f of fiches) {
       const acces = await lienActif(f.id);
       if (acces?.dernierEnvoiAt && Date.now() - acces.dernierEnvoiAt.getTime() < DELAI_RENVOI_MS) continue;
-      const r = await envoyerLienAcces({ leadId: f.id, origin: ici.origin });
+      const r = await envoyerLienAcces({ leadId: f.id, origin: urlPubliqueConfiguree() ?? ici.origin });
       if (!r.ok) console.error("Espace client — envoi du lien impossible :", f.id, r.error);
     }
   });

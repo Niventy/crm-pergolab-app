@@ -8,6 +8,7 @@ import { accesClient, echanges, leads } from "@/db/schema";
 import { currentProfile, currentUserId } from "@/lib/current-user";
 import { envoyerLienAcces } from "@/lib/espace-client-email";
 import { DUREE_LIEN_JOURS, lienActif, nouveauJeton } from "@/lib/espace-client";
+import { urlPublique } from "@/lib/url-publique";
 
 export type AccesClientDTO = {
   jeton: string;
@@ -102,12 +103,11 @@ export async function envoyerAccesParEmail(leadId: string) {
   const moi = await currentProfile();
   if (!moi) return { ok: false as const, error: "Non connecté." };
   const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host");
-  if (!host) return { ok: false as const, error: "Adresse du CRM inconnue." };
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  const origin = urlPublique(h.get("x-forwarded-host") ?? h.get("host"), h.get("x-forwarded-proto"));
+  if (!origin) return { ok: false as const, error: "Adresse du CRM inconnue." };
   const r = await envoyerLienAcces({
     leadId,
-    origin: `${proto}://${host}`,
+    origin,
     depuisFiche: { userId: moi.id, userEmail: moi.email },
   });
   if (!r.ok) return { ok: false as const, error: r.error };
