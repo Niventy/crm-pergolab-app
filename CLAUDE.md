@@ -142,7 +142,7 @@ recherche ⌘K et de la Liste (bouton « afficher »).
   endroit ; ligne libre), remise commerciale globale répartie par
   taux — en % OU par **TTC visé** (`config.remiseTtcCible`, ex. 9 950 € négociés :
   remise calculée au centime avec les arrondis Pennylane ; si inatteignable, ex.
-  1 centime sur 10 à 10 % de TVA, l'éditeur affiche le TTC réel obtenu), clause suspensive auto, TVA du devis (10 % rénovation / 20 % neuf).
+  1 centime sur 10 à 10 % de TVA, l'éditeur affiche le TTC réel obtenu), clause suspensive plus ajoutée d'office (08/12/2026 ; `PENNYLANE_CLAUSE_AUTO=1` la remet), TVA du devis (10 % rénovation / 20 % neuf).
   Bandeau totaux collant (HT / TVA / **TTC**) + actions : Créer / Enregistrer,
   **Envoyer au client** (Gmail + PDF → « Devis envoyé »), **Faire signer** (Yousign,
   contact signataire créé automatiquement), menu Plus (PDF, Dupliquer, Pennylane).

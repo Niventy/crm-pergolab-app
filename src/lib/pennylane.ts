@@ -55,13 +55,16 @@ function isRemiseLine(l: DevisLine): boolean {
 
 // Ordonne et normalise les lignes envoyées à Pennylane :
 // 1) pergola (kit) · 2) options / produits (ordre conservé) · 3) remise
-// commerciale · 4) clause suspensive TOUJOURS en dernier. Une seule clause.
+// commerciale · 4) clause suspensive en dernier, SEULEMENT si
+// PENNYLANE_CLAUSE_AUTO=1 (désactivée par défaut depuis le 08/12/2026 :
+// l'ancienne clause éventuelle est retirée au prochain enregistrement).
+const CLAUSE_AUTO = process.env.PENNYLANE_CLAUSE_AUTO === "1";
 function withClause(lines: DevisLine[]): DevisLine[] {
   const sansClause = lines.filter((l) => !isClauseLine(l));
   const pergola = sansClause.filter(isPergolaKit);
   const remise = sansClause.filter(isRemiseLine);
   const reste = sansClause.filter((l) => !isPergolaKit(l) && !isRemiseLine(l));
-  return [...pergola, ...reste, ...remise, CLAUSE_LINE];
+  return [...pergola, ...reste, ...remise, ...(CLAUSE_AUTO ? [CLAUSE_LINE] : [])];
 }
 
 // Échéancier de règlement (acompte à la commande / solde à la réception),

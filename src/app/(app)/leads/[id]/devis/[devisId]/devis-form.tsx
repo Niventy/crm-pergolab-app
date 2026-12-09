@@ -1044,12 +1044,6 @@ export function DevisForm({
                   par ligne : le devis fera <strong>{eur(ttc)}</strong> (au plus près).
                 </p>
               ) : null}
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <span className="rounded bg-primary/10 px-1.5 py-0.5 font-bold uppercase tracking-wide text-primary">
-                  Incluse
-                </span>
-                Clause suspensive – faisabilité technique (0 €, ajoutée automatiquement sur le PDF)
-              </div>
             </div>
           </section>
 
@@ -1532,10 +1526,6 @@ function Recap({
               </tr>
             ))
           )}
-          <tr>
-            <td colSpan={3} className="py-1.5 text-xs text-muted-foreground">Clause suspensive – faisabilité technique</td>
-            <td className="py-1.5 text-right tabular-nums text-muted-foreground">0,00 €</td>
-          </tr>
         </tbody>
       </table>
       <div className="mt-4 ml-auto w-64 space-y-1 border-t border-border pt-2 text-sm">
@@ -1550,7 +1540,7 @@ function Recap({
         <div className="flex justify-between text-base font-bold"><span>Total TTC</span><span className="tabular-nums">{eur(ttc)}</span></div>
       </div>
       <p className="mt-6 text-[11px] text-muted-foreground">
-        Le PDF officiel (Pennylane) remplacera cet aperçu dès la création du devis : mêmes lignes, échéancier 40 / 40 / 20 et clause suspensive.
+        Le PDF officiel (Pennylane) remplacera cet aperçu dès la création du devis : mêmes lignes, échéancier 40 / 40 / 20.
       </p>
     </div>
   );
