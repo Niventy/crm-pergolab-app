@@ -4,7 +4,7 @@ import { and, eq, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { documents, echanges, leads, profiles, validationsChantier } from "@/db/schema";
-import { currentUserId } from "@/lib/current-user";
+import { currentUserId, exigerUtilisateur } from "@/lib/current-user";
 import { type Metre } from "@/lib/chantier-validation";
 import { donneesConfigurateur, validationCourante } from "@/lib/chantier-validation-server";
 import {
@@ -33,6 +33,7 @@ const entierMm = (v: unknown) => {
 
 // Enregistre le métré structuré (saisi par le métreur / l'ADV).
 export async function enregistrerMetre(leadId: string, data: Metre) {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   if (!userId) return { ok: false as const, error: "Non connecté." };
   const [moi] = await db
@@ -70,6 +71,7 @@ export async function enregistrerMetre(leadId: string, data: Metre) {
 // schéma validé est archivé (« annulee ») ; le client retrouve sa dernière
 // configuration, à revoir puis revalider.
 export async function rouvrirConfiguration(leadId: string) {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   if (!userId) return { ok: false as const, error: "Non connecté." };
   await annulerSignature(leadId).catch(() => null); // parcours Docage en cours éventuel
@@ -95,6 +97,7 @@ export async function rouvrirConfiguration(leadId: string) {
 // particulier : métré fait mais pas saisi, client pressé…). Par défaut, le
 // configurateur s'ouvre seul dès que le métré est réalisé.
 export async function demanderValidation(leadId: string) {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   if (!userId) return { ok: false as const, error: "Non connecté." };
   const [existante] = await db
@@ -142,6 +145,7 @@ const detailsVides = (): DetailsClient => ({
 // Correction du schéma par l'ADV AVANT approbation (cote, fermeture…) : le
 // client signera la version corrigée, en connaissance de cause.
 export async function corrigerSchema(leadId: string, configBrute: unknown, detailsBruts: unknown) {
+  await exigerUtilisateur();
   const u = await moi();
   if (!u) return { ok: false as const, error: "Non connecté." };
   const courante = await validationCourante(leadId);
@@ -192,6 +196,7 @@ export async function corrigerSchema(leadId: string, configBrute: unknown, detai
 // Approuve le schéma vérifié : génère le PDF à signer (document interne de la
 // fiche), statut « approuvee ». L'ADV l'envoie ensuite en signature électronique.
 export async function approuverSchema(leadId: string) {
+  await exigerUtilisateur();
   const u = await moi();
   if (!u) return { ok: false as const, error: "Non connecté." };
   const courante = await validationCourante(leadId);
@@ -288,6 +293,7 @@ ${depot.lien}`,
 // Retour à la vérification (erreur dans le PDF, client injoignable…) : le PDF
 // non signé reste dans les documents ; un nouveau sera généré à la prochaine approbation.
 export async function revenirVerification(leadId: string) {
+  await exigerUtilisateur();
   const u = await moi();
   if (!u) return { ok: false as const, error: "Non connecté." };
   const courante = await validationCourante(leadId);
@@ -311,6 +317,7 @@ export async function revenirVerification(leadId: string) {
 // Joint le PDF SIGNÉ électroniquement (téléchargé depuis Google Drive) : statut
 // « signee », document partagé dans l'espace client, notification à l'équipe.
 export async function joindreSchemaSigne(leadId: string, formData: FormData) {
+  await exigerUtilisateur();
   const u = await moi();
   if (!u) return { ok: false as const, error: "Non connecté." };
   const courante = await validationCourante(leadId);
@@ -376,6 +383,7 @@ export async function joindreSchemaSigne(leadId: string, formData: FormData) {
 // enregistré sur la demande en cours (créée au besoin, ce qui l'ouvre au client).
 // Le client le retrouve pré-rempli, avec le devis signé et le relevé en référence.
 export async function preparerSchema(leadId: string, configBrute: unknown, detailsBruts: unknown) {
+  await exigerUtilisateur();
   const u = await moi();
   if (!u) return { ok: false as const, error: "Non connecté." };
   const courante = await validationCourante(leadId);

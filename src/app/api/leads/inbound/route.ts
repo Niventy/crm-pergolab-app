@@ -11,13 +11,24 @@ import { normaliserCodePostal } from "@/lib/departements";
 export const dynamic = "force-dynamic";
 
 // Récupère la 1ère valeur non vide parmi plusieurs clés possibles du payload.
+// Caractères de contrôle (retours à la ligne…) remplacés par un espace et
+// longueur bornée : ces valeurs finissent dans des emails (en-têtes) et l'UI.
 function pick(obj: Record<string, unknown>, keys: string[]): string | null {
   for (const k of keys) {
     const v = obj[k];
-    if (typeof v === "string" && v.trim()) return v.trim();
+    if (typeof v === "string") {
+      const t = v.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 500);
+      if (t) return t;
+    }
     if (typeof v === "number") return String(v);
   }
   return null;
+}
+
+// Email plausible (une seule adresse, sans espace) — sinon ignoré (reste
+// dans raw_payload) : évite d'écrire à une adresse forgée.
+function emailValide(v: string | null): string | null {
+  return v && /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(v) && v.length <= 254 ? v : null;
 }
 
 // Niventy OS peut joindre toutes les réponses du formulaire dans `reponses`
@@ -112,7 +123,7 @@ export async function POST(req: Request) {
   // 4) Étape d'entrée : « À traiter » (par clé stable, sinon 1ère du cycle 1).
   const stage = await stageEntree();
 
-  const emailVal = pick(data, ["email", "email_address", "mail"]);
+  const emailVal = emailValide(pick(data, ["email", "email_address", "mail"]));
   const telVal = pick(data, ["telephone", "téléphone", "phone", "phone_number", "tel"]);
 
   // 4 bis) Même contact (email/téléphone) déjà présent ? Le téléphone est

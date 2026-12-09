@@ -3,7 +3,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { notifications } from "@/db/schema";
-import { currentUserId } from "@/lib/current-user";
+import { currentUserId, exigerUtilisateur } from "@/lib/current-user";
 
 export type NotifItem = {
   id: string;
@@ -19,6 +19,7 @@ export async function getMesNotifications(): Promise<{
   items: NotifItem[];
   unread: number;
 }> {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   if (!userId) return { items: [], unread: 0 };
 
@@ -52,6 +53,7 @@ export async function getMesNotifications(): Promise<{
 }
 
 export async function markNotificationRead(id: string) {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   if (!userId) return;
   await db
@@ -61,6 +63,7 @@ export async function markNotificationRead(id: string) {
 }
 
 export async function markAllNotificationsRead() {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   if (!userId) return;
   await db

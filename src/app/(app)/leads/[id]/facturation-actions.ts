@@ -1,5 +1,7 @@
 "use server";
 
+import { exigerUtilisateur } from "@/lib/current-user";
+
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
@@ -18,6 +20,7 @@ const SANS_DEVIS: Record<"aucun" | "choix", string> = {
 // Facture d'ACOMPTE : montant saisi en TTC (ce que paie le client), réparti sur
 // les taux de TVA du devis au prorata → la TVA facturée est celle du devis.
 export async function creerFactureAcompte(leadId: string, montantTtc: number) {
+  await exigerUtilisateur();
   const m = r2(montantTtc);
   if (!(m > 0)) return { ok: false as const, error: "Montant d'acompte invalide." };
 
@@ -78,6 +81,7 @@ export async function creerFactureAcompte(leadId: string, montantTtc: number) {
 // Facture de SOLDE : tout le reste à facturer, taux par taux, avec rappel des
 // acomptes déjà facturés (obligatoire sur une facture de solde).
 export async function creerFactureSolde(leadId: string) {
+  await exigerUtilisateur();
   const etat = await etatFacturation(leadId);
   const ref = etat.devisRef;
   if (!ref) return { ok: false as const, error: SANS_DEVIS[etat.raison ?? "aucun"] };
@@ -122,6 +126,7 @@ export async function creerFactureSolde(leadId: string) {
 
 // Re-synchronise les statuts avec Pennylane (brouillons supprimés, validations).
 export async function synchroniserFacturation(leadId: string) {
+  await exigerUtilisateur();
   const etat = await etatFacturation(leadId);
   revalidatePath(`/leads/${leadId}`);
   return { ok: !etat.syncError, error: etat.syncError };
@@ -129,5 +134,6 @@ export async function synchroniserFacturation(leadId: string) {
 
 // URL du PDF d'une facture (ouverture/téléchargement).
 export async function facturePdfUrl(externalId: string) {
+  await exigerUtilisateur();
   return getFacturePdfUrl(externalId);
 }

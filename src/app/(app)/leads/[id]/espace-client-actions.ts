@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { db } from "@/db";
 import { accesClient, echanges, leads } from "@/db/schema";
-import { currentProfile, currentUserId } from "@/lib/current-user";
+import { currentProfile, currentUserId, exigerUtilisateur } from "@/lib/current-user";
 import { envoyerLienAcces } from "@/lib/espace-client-email";
 import { DUREE_LIEN_JOURS, lienActif, nouveauJeton } from "@/lib/espace-client";
 import { urlPublique } from "@/lib/url-publique";
@@ -30,6 +30,7 @@ function dto(row: typeof accesClient.$inferSelect): AccesClientDTO {
 
 // Lien actif de la fiche (affiché dans le bloc « Espace client »).
 export async function getAccesClient(leadId: string): Promise<AccesClientDTO | null> {
+  await exigerUtilisateur();
   if (!(await currentUserId())) return null;
   const row = await lienActif(leadId);
   return row ? dto(row) : null;
@@ -38,6 +39,7 @@ export async function getAccesClient(leadId: string): Promise<AccesClientDTO | n
 // Crée le lien de l'espace client. Un lien déjà actif est RÉVOQUÉ (un seul lien
 // valable par fiche : « Nouveau lien » sert aussi à couper un lien transmis par erreur).
 export async function creerLienEspaceClient(leadId: string) {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   if (!userId) return { ok: false as const, error: "Non connecté." };
   const [lead] = await db
@@ -78,6 +80,7 @@ export async function creerLienEspaceClient(leadId: string) {
 
 // Coupe l'accès : le lien ne fonctionne plus (l'historique est conservé).
 export async function revoquerLienEspaceClient(leadId: string) {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   if (!userId) return { ok: false as const, error: "Non connecté." };
   const revoques = await db
@@ -100,6 +103,7 @@ export async function revoquerLienEspaceClient(leadId: string) {
 // Envoie au client l'email « Accéder à mon projet » depuis la boîte de l'ADV
 // connecté (Reply-To = l'ADV). Crée le lien d'accès s'il n'existe pas.
 export async function envoyerAccesParEmail(leadId: string) {
+  await exigerUtilisateur();
   const moi = await currentProfile();
   if (!moi) return { ok: false as const, error: "Non connecté." };
   const h = await headers();

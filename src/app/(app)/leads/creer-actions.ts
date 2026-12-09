@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { leads, echanges } from "@/db/schema";
 import { normaliserCodePostal } from "@/lib/departements";
-import { currentUserId } from "@/lib/current-user";
+import { currentUserId, exigerUtilisateur } from "@/lib/current-user";
 import { stageEntree } from "@/lib/pipeline-server";
 
 export type NouveauProspect = {
@@ -24,6 +24,7 @@ export type NouveauProspect = {
 // Crée un prospect À LA MAIN (hors webhook Meta). Il entre dans « À traiter »,
 // statut en_cours, source « Manuel » par défaut. Journalise la création.
 export async function creerProspect(input: NouveauProspect) {
+  await exigerUtilisateur();
   const nom = (input.nom ?? "").trim();
   if (!nom)
     return {

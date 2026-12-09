@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 // nouvelle route /api/* est protégée par défaut tant qu'elle n'est pas ajoutée ici.
 // `/espace/<jeton>` = espace client (lien magique) : chaque page / route y
 // vérifie elle-même le jeton (`lib/espace-client.ts › resoudreJeton`).
-const PUBLIC_PATHS = ["/login", "/auth", "/api/leads/inbound", "/api/docage/webhook", "/espace"];
+const PUBLIC_PATHS = ["/login", "/api/leads/inbound", "/api/docage/webhook", "/espace"];
 
 // Server actions qu'un visiteur NON connecté peut appeler. Une server action
 // s'appelle par un POST (en-tête `next-action`) sur N'IMPORTE QUELLE route : sans
@@ -58,12 +58,23 @@ export async function updateSession(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
 
+  // Sans session : toute server action hors /login est refusée, et toute
+  // requête d'ÉCRITURE (POST…) hors routes publiques aussi — Next accepte des
+  // server actions SANS en-tête `next-action` (formulaires multipart).
+  const ecriture = request.method !== "GET" && request.method !== "HEAD";
   if (
     !user &&
-    request.headers.has("next-action") &&
-    !ACTIONS_PUBLIQUES.includes(pathname)
+    ((request.headers.has("next-action") && !ACTIONS_PUBLIQUES.includes(pathname)) ||
+      (ecriture && !isPublic(pathname)))
   ) {
     return new NextResponse("Non autorisé", { status: 401 });
+  }
+
+  // Compte refusé par l'application (désactivé / sans profil) : l'écran
+  // renvoie sur /login?refus=1 → on ferme la session puis on affiche /login.
+  if (user && pathname === "/login" && request.nextUrl.searchParams.has("refus")) {
+    await supabase.auth.signOut();
+    return supabaseResponse;
   }
 
   // Non authentifié sur une route privée -> redirection vers /login.

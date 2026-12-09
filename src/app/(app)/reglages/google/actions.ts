@@ -10,13 +10,14 @@ import {
   envoyerApercuBienvenue,
   getBoiteOffre,
 } from "@/lib/email-bienvenue";
-import { currentProfile } from "@/lib/current-user";
+import { currentProfile, exigerUtilisateur } from "@/lib/current-user";
 import { jetonAcces } from "@/lib/google-oauth";
 import { adresseDe, resolveSender } from "@/lib/email-sender";
 import { envoyerGmail } from "@/lib/gmail";
 
 // Déconnecter une boîte : la sienne, ou n'importe laquelle pour un admin.
 export async function deconnecterGoogle(userId: string) {
+  await exigerUtilisateur();
   const moi = await currentProfile();
   if (!moi) return { ok: false as const, error: "Non connecté." };
   if (moi.id !== userId && moi.role !== "admin") return { ok: false as const, error: "Réservé à l'admin." };
@@ -34,6 +35,7 @@ export async function deconnecterGoogle(userId: string) {
 
 // Test : s'envoie un email à soi-même depuis sa boîte connectée.
 export async function testerGoogle() {
+  await exigerUtilisateur();
   const moi = await currentProfile();
   if (!moi) return { ok: false as const, error: "Non connecté." };
   const compte = await resolveSender(moi.email);
@@ -52,6 +54,7 @@ export async function testerGoogle() {
 
 // ---- Email de bienvenue (boîte partagée offre@) : admin uniquement ----
 export async function activerBienvenue(actif: boolean) {
+  await exigerUtilisateur();
   const moi = await currentProfile();
   if (moi?.role !== "admin") return { ok: false as const, error: "Réservé à l'admin." };
   if (actif && !(await getBoiteOffre())) return { ok: false as const, error: "Connecte d'abord la boîte offre@." };
@@ -64,6 +67,7 @@ export async function activerBienvenue(actif: boolean) {
 }
 
 export async function apercuBienvenue() {
+  await exigerUtilisateur();
   const moi = await currentProfile();
   if (!moi) return { ok: false as const, error: "Non connecté." };
   const r = await envoyerApercuBienvenue(moi.email);
@@ -71,6 +75,7 @@ export async function apercuBienvenue() {
 }
 
 export async function deconnecterOffre() {
+  await exigerUtilisateur();
   const moi = await currentProfile();
   if (moi?.role !== "admin") return { ok: false as const, error: "Réservé à l'admin." };
   const b = await getBoiteOffre();

@@ -5,6 +5,7 @@ import { documents } from "@/db/schema";
 import { etatValidation } from "@/lib/chantier-validation-server";
 import { resoudreJeton } from "@/lib/espace-client";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { origineEtrangere } from "@/lib/origine";
 
 // Photo de l'emplacement déposée par le client pendant la validation de son
 // schéma de production, tant qu'il n'est pas validé (réduite dans le navigateur avant l'envoi : Vercel
@@ -19,8 +20,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ jeton: 
   const erreur = (message: string, status = 400) =>
     NextResponse.json({ ok: false, error: message }, { status });
 
-  const origin = req.headers.get("origin");
-  if (origin && new URL(origin).host !== req.headers.get("host")) return erreur("Origine refusée.", 403);
+  if (origineEtrangere(req)) return erreur("Origine refusée.", 403);
   const leadId = await resoudreJeton(jeton);
   if (!leadId) return erreur("Lien invalide ou expiré.", 404);
 

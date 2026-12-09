@@ -12,6 +12,8 @@ import { escapeHtml, envoyerGmail } from "@/lib/gmail";
 
 // Délai minimal entre deux envois pour une même fiche (page de connexion).
 export const DELAI_RENVOI_MS = 2 * 60_000;
+// Début du journal d'une demande faite par le client (plafonds de /espace/connexion).
+export const PREFIXE_DEMANDE = "Le client a demandé son lien d'accès";
 
 function htmlEmail(prenom: string, url: string, conseiller: string | null) {
   const p = escapeHtml(prenom);
@@ -91,7 +93,7 @@ export async function envoyerLienAcces(opts: {
     type: "espace_client",
     contenu: opts.depuisFiche
       ? `Lien de l'espace client envoyé par email à ${lead.email}`
-      : `Le client a demandé son lien d'accès (envoyé à ${lead.email})`,
+      : `${PREFIXE_DEMANDE} (envoyé à ${lead.email})`,
   });
   return { ok: true };
 }

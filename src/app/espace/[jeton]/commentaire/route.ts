@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { echanges, leads } from "@/db/schema";
 import { resoudreJeton } from "@/lib/espace-client";
 import { notifier } from "@/lib/notifications";
+import { origineEtrangere } from "@/lib/origine";
 
 // Message libre du client depuis son espace → fil d'activité de la fiche
 // (type « commentaire_client ») + notification au responsable et au métreur.
@@ -11,8 +12,7 @@ import { notifier } from "@/lib/notifications";
 export async function POST(req: Request, { params }: { params: Promise<{ jeton: string }> }) {
   const { jeton } = await params;
   const erreur = (error: string, status = 400) => NextResponse.json({ ok: false, error }, { status });
-  const origin = req.headers.get("origin");
-  if (origin && new URL(origin).host !== req.headers.get("host")) return erreur("Origine refusée.", 403);
+  if (origineEtrangere(req)) return erreur("Origine refusée.", 403);
 
   const leadId = await resoudreJeton(jeton);
   if (!leadId) return erreur("Lien invalide ou expiré.", 404);

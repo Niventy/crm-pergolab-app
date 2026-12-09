@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { documents, echanges, profiles } from "@/db/schema";
-import { currentUserId } from "@/lib/current-user";
+import { currentUserId, exigerUtilisateur } from "@/lib/current-user";
 import { validationCourante } from "@/lib/chantier-validation-server";
 import { createClient } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -43,6 +43,7 @@ const TYPES_IMAGE = ["image/png", "image/jpeg"];
 
 /** Dépose le schéma de production envoyé par le fabricant (image PNG / JPG). */
 export async function deposerSchemaFabricant(leadId: string, formData: FormData) {
+  await exigerUtilisateur();
   const u = await moi();
   if (!u) return { ok: false as const, error: "Non connecté." };
   const file = formData.get("file");
@@ -76,6 +77,7 @@ export async function deposerSchemaFabricant(leadId: string, formData: FormData)
 }
 
 export async function envoyerSignatureDocage(leadId: string, documentsIds: string[] = []) {
+  await exigerUtilisateur();
   const u = await moi();
   if (!u) return { ok: false as const, error: "Non connecté." };
   const ids = documentsIds.filter((d) => /^[0-9a-f-]{36}$/i.test(d)).slice(0, 30);
@@ -86,6 +88,7 @@ export async function envoyerSignatureDocage(leadId: string, documentsIds: strin
 
 /** Renvoie au client l'email Pergolab de signature (signature dans l'espace client). */
 export async function renvoyerEmailSignatureDocage(leadId: string) {
+  await exigerUtilisateur();
   const u = await moi();
   if (!u) return { ok: false as const, error: "Non connecté." };
   const o = await origine();
@@ -96,6 +99,7 @@ export async function renvoyerEmailSignatureDocage(leadId: string) {
 }
 
 export async function verifierSignatureDocage(leadId: string) {
+  await exigerUtilisateur();
   const u = await moi();
   if (!u) return { ok: false as const, error: "Non connecté." };
   const v = await validationCourante(leadId);
@@ -114,6 +118,7 @@ export async function verifierSignatureDocage(leadId: string) {
 }
 
 export async function relancerSignatureDocage(leadId: string) {
+  await exigerUtilisateur();
   const u = await moi();
   if (!u) return { ok: false as const, error: "Non connecté." };
   try {
@@ -134,6 +139,7 @@ export async function relancerSignatureDocage(leadId: string) {
 
 /** Annule la signature Docage en cours ; le schéma reste « vérifié » (renvoi possible). */
 export async function annulerSignatureDocage(leadId: string) {
+  await exigerUtilisateur();
   const u = await moi();
   if (!u) return { ok: false as const, error: "Non connecté." };
   const r = await annulerSignature(leadId);

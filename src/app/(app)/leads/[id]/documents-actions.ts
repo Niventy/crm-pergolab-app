@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { documents } from "@/db/schema";
-import { currentUserId } from "@/lib/current-user";
+import { currentUserId, exigerUtilisateur } from "@/lib/current-user";
 import { createClient } from "@/lib/supabase/server";
 import { estPartage } from "@/lib/chantier-validation";
 
@@ -13,6 +13,7 @@ const MAX = 25 * 1024 * 1024; // 25 Mo
 
 // Dépose un fichier dans le bucket + enregistre ses métadonnées.
 export async function uploadDocument(leadId: string, formData: FormData) {
+  await exigerUtilisateur();
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0)
     return { ok: false as const, error: "Fichier vide." };
@@ -50,6 +51,7 @@ export async function uploadDocument(leadId: string, formData: FormData) {
 
 // URL signée (10 min) pour consulter / télécharger un document.
 export async function getDocumentUrl(id: string) {
+  await exigerUtilisateur();
   const [d] = await db
     .select()
     .from(documents)
@@ -68,6 +70,7 @@ export async function getDocumentUrl(id: string) {
 
 // Supprime le fichier + sa métadonnée.
 export async function deleteDocument(id: string) {
+  await exigerUtilisateur();
   const [d] = await db
     .select()
     .from(documents)
@@ -84,6 +87,7 @@ export async function deleteDocument(id: string) {
 
 // Partage d'un document avec l'espace client : interne · visible · à valider.
 export async function setPartageDocument(id: string, partage: string) {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   if (!userId) return { ok: false as const, error: "Non connecté." };
   if (!estPartage(partage)) return { ok: false as const, error: "Partage inconnu." };

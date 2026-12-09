@@ -5,9 +5,9 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { echanges } from "@/db/schema";
 import { createClient } from "@/lib/supabase/server";
-import { currentUserId } from "@/lib/current-user";
+import { currentUserId, exigerUtilisateur } from "@/lib/current-user";
 import { resolveSender, allSenders } from "@/lib/email-sender";
-import { buildRawMessage, encodeHeader, escapeHtml } from "@/lib/gmail";
+import { buildRawMessage, encodeHeader, enteteSur, escapeHtml } from "@/lib/gmail";
 import { getQuotePdfUrl } from "@/lib/pennylane";
 import { marquerDevisEnvoye } from "@/lib/pipeline-server";
 
@@ -19,6 +19,7 @@ export async function sendLeadEmail(
   leadId: string,
   data: { to: string; subject: string; body: string },
 ): Promise<EmailState> {
+  await exigerUtilisateur();
   const to = data.to.trim();
   const subject = data.subject.trim();
   const body = data.body.trim();
@@ -155,6 +156,7 @@ export async function fetchLeadEmails(
   leadEmail: string,
   force = false,
 ): Promise<{ ok: boolean; messages?: ThreadMessage[]; error?: string }> {
+  await exigerUtilisateur();
   const email = leadEmail?.trim().toLowerCase();
   if (!email) return { ok: true, messages: [] };
 
@@ -266,9 +268,9 @@ function buildRawWithPdf(
 ) {
   const boundary = `=_pl_${Date.now().toString(36)}`;
   const lines = [
-    `From: ${from}`,
-    `To: ${to}`,
-    ...(replyTo ? [`Reply-To: ${replyTo}`] : []),
+    `From: ${enteteSur(from)}`,
+    `To: ${enteteSur(to)}`,
+    ...(replyTo ? [`Reply-To: ${enteteSur(replyTo)}`] : []),
     `Subject: ${encodeHeader(subject)}`,
     "MIME-Version: 1.0",
     `Content-Type: multipart/mixed; boundary="${boundary}"`,
@@ -300,6 +302,7 @@ export async function sendDevisParGmail(
   numero: string | null,
   data: { to: string; subject: string; body: string },
 ): Promise<EmailState> {
+  await exigerUtilisateur();
   const to = data.to.trim();
   const subject = data.subject.trim();
   const body = data.body.trim();

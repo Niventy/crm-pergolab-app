@@ -13,6 +13,14 @@ export function encodeHeader(s: string): string {
   return `=?UTF-8?B?${Buffer.from(s, "utf-8").toString("base64")}?=`;
 }
 
+// Valeur d'en-tête (From / To / Reply-To / Cc) : un retour à la ligne y
+// ajouterait des en-têtes (Bcc: …) → la boîte servirait de relais de spam.
+// L'email d'un lead vient de l'extérieur (formulaires Meta / site).
+export function enteteSur(v: string): string {
+  if (/[\r\n]/.test(v)) throw new Error("Adresse email invalide (caractère interdit).");
+  return v.trim();
+}
+
 // Message RFC 5322 HTML encodé en base64url pour l'API Gmail.
 export function buildRawMessage(
   from: string,
@@ -22,9 +30,9 @@ export function buildRawMessage(
   replyTo?: string,
 ) {
   const lines = [
-    `From: ${from}`,
-    `To: ${to}`,
-    ...(replyTo ? [`Reply-To: ${replyTo}`] : []),
+    `From: ${enteteSur(from)}`,
+    `To: ${enteteSur(to)}`,
+    ...(replyTo ? [`Reply-To: ${enteteSur(replyTo)}`] : []),
     `Subject: ${encodeHeader(subject)}`,
     "MIME-Version: 1.0",
     'Content-Type: text/html; charset="UTF-8"',

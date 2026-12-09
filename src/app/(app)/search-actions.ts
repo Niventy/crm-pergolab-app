@@ -1,5 +1,7 @@
 "use server";
 
+import { exigerUtilisateur } from "@/lib/current-user";
+
 import { and, count, or, ilike, isNull, sql, type SQL } from "drizzle-orm";
 import { DELAI_KO_JOURS } from "@/lib/pipeline";
 import { db } from "@/db";
@@ -36,6 +38,7 @@ export async function searchLeads(
   term: string,
   inclureAnciensKo = false,
 ): Promise<{ resultats: SearchResult[]; anciensKoMasques: number }> {
+  await exigerUtilisateur();
   const q = term.trim();
   if (q.length < 2) return { resultats: [], anciensKoMasques: 0 };
   const like = `%${q}%`;

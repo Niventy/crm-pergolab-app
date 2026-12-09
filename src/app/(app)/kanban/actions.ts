@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { leads, stages, echanges } from "@/db/schema";
-import { currentUserId } from "@/lib/current-user";
+import { currentUserId, exigerUtilisateur } from "@/lib/current-user";
 import { autoAccepterDevisSiUnique } from "@/lib/devis-accepte";
 import { dateSignatureValide, statutPourStage } from "@/lib/pipeline";
 import { etapeEffective, libelleDeplacement } from "@/lib/pipeline-server";
@@ -18,6 +18,7 @@ import { annulerRdvAgenda } from "@/lib/rdv-agenda";
 // l'activité (comme le rail de la fiche, mais sans commentaire).
 // Dépôt sur « Signée » ⇒ la fiche démarre le chantier (1ʳᵉ étape du cycle 3).
 export async function updateLeadStage(leadId: string, stageId: string, opts: { dateSignature?: string | null } = {}) {
+  await exigerUtilisateur();
   const [demandee] = await db
     .select()
     .from(stages)
@@ -89,6 +90,7 @@ export async function perdreLead(
   raison: string,
   commentaire: string,
 ) {
+  await exigerUtilisateur();
   const c = commentaire.trim() || "Perdu (Kanban)";
   const r = await changerEtape(leadId, stageId, c, raison);
   if (r.ok) revalidatePath("/kanban");

@@ -11,13 +11,13 @@ import {
   type SchemaEnregistre,
 } from "@/lib/schema-production";
 import { genererSchemaPdf, type PlanPdf } from "@/lib/schema-pdf";
-import { getOptionsConfigurateur } from "@/app/(app)/reglages/actions";
+import { chargerOptionsConfigurateur as getOptionsConfigurateur } from "@/lib/options-configurateur";
 import { modeleDe } from "@/app/(app)/leads/[id]/devis/[devisId]/sur-mesure";
 import { getInfosEntreprise } from "@/lib/parametres";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { adresseDe, resolveSender } from "@/lib/email-sender";
 import { jetonAcces } from "@/lib/google-oauth";
-import { encodeHeader, escapeHtml } from "@/lib/gmail";
+import { encodeHeader, enteteSur, escapeHtml } from "@/lib/gmail";
 import { docageConfigure } from "@/lib/docage";
 import { formatDate, formatHorodatage, ymdParis } from "@/lib/format";
 import { OAuth2Client } from "google-auth-library";
@@ -121,8 +121,8 @@ export async function envoyerAvecPdf(opts: {
   const b = `=_pl_${Date.now().toString(36)}`;
   const nom = opts.pdf?.nom.replace(/[^\w .()-]/g, "_");
   const lignes = [
-    `From: ${opts.from}`,
-    `To: ${opts.to}`,
+    `From: ${enteteSur(opts.from)}`,
+    `To: ${enteteSur(opts.to)}`,
     `Subject: ${encodeHeader(opts.subject)}`,
     "MIME-Version: 1.0",
     `Content-Type: multipart/mixed; boundary="${b}"`,

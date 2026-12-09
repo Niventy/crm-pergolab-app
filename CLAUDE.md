@@ -60,7 +60,11 @@ Google Calendar en OAuth (refresh token par ADV) · Vercel.
   toute requête de listing filtre `isNull(deletedAt)`.
 - **RLS** activée sur toutes les tables (`setup-rls.ts` + migrations 0022, 0035
   options, 0037 poseurs — toute NOUVELLE table doit l'activer) ; l'app
-  passe par Drizzle (connexion directe), la RLS ferme l'API REST anon.
+  passe par Drizzle (connexion directe). **API REST Supabase FERMÉE** (migration 0059,
+  09/12/2026) : aucune politique ni aucun droit pour anon / authenticated sur `public`
+  (avant : tout compte connecté lisait/modifiait tout, un membre pouvait se passer admin,
+  le jeton Google de offre@ était lisible). Ne JAMAIS recréer de politique `using (true)`.
+  Seul le stockage (bucket `documents`, schéma storage) reste ouvert aux connectés.
 
 ## Pipeline (table `stages`, cycle + code)
 CYCLE 1 Prospection : À traiter (`a_traiter`) · Pas de réponse · Rappeler · RDV
@@ -392,6 +396,23 @@ sociale) + `siret` + `tva_intracom` → Pennylane `company_customer` (type mémo
 `npm run db:generate` · `npm run db:migrate` · `npm run db:seed` (étapes + codes) ·
 `npm run db:setup-rls` · `npm run db:seed-leads` (démo) · `npm run db:studio`.
 Dev depuis une autre machine : `allowedDevOrigins` dans `next.config.ts`.
+
+## Sécurité (audit du 09/12/2026, lot 1)
+- **Toute server action exportée commence par `await exigerUtilisateur()`** (ou `exigerAdmin()`),
+  `lib/current-user.ts` : une server action est un point d'entrée HTTP public, le proxy ne suffit
+  pas. `currentProfile()` = null sans ligne `profiles` ou si `actif = false` (plus de repli
+  « membre ») ; `(app)/layout.tsx` renvoie alors sur `/login?refus=1` (le proxy ferme la session),
+  le login refuse ces comptes. Code appelé hors session (espace client, webhooks, `after()`) :
+  JAMAIS une action gardée → fonction de `lib/` (ex. `lib/options-configurateur.ts`).
+- Proxy : images de `/public` exclues À LA RACINE seulement (avant : `/leads/x.png` échappait au
+  contrôle) ; sans session, tout POST hors routes publiques = 401 (pas seulement `next-action`).
+- Next ≥ 16.5.1 (GHSA-6gpp-xcg3-4w24, contournement du proxy). `shadcn` = devDependency (CLI).
+- Lot 3 : en-têtes (`next.config.ts` : anti-clickjacking `frame-ancestors 'none'` SAUF
+  `/espace/signature-retour` chargée dans l'iframe Docage, nosniff, HSTS, `poweredByHeader: false`) ;
+  en-têtes d'email passés par `enteteSur` (`lib/gmail.ts`, refuse CR/LF : sinon Bcc injecté) ;
+  webhook Meta : champs nettoyés (caractères de contrôle, 500 car.), email invalide ignoré ;
+  `/espace/connexion` : créneau réservé ATOMIQUEMENT (2 min), 5 envois / 24 h / fiche, 30 / h au total ;
+  contrôle d'Origin commun `lib/origine.ts` (« null » = refusé, plus de 500).
 
 ## Notes techniques
 - Client DB : singleton `max: 1` (pooler session, port 5432 en local) ; prod Vercel :

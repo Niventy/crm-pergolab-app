@@ -1,5 +1,8 @@
 "use server";
 
+import { exigerUtilisateur } from "@/lib/current-user";
+import { chargerOptionsConfigurateur } from "@/lib/options-configurateur";
+
 import { revalidatePath } from "next/cache";
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -17,6 +20,7 @@ import {
 export async function getDescriptionsSurMesure(): Promise<
   Record<string, string>
 > {
+  await exigerUtilisateur();
   const rows = await db.select().from(surMesureMapping);
   const map: Record<string, string> = {};
   for (const r of rows) if (r.description) map[r.composant] = r.description;
@@ -29,6 +33,7 @@ export async function setDescriptionSurMesure(
   composant: string,
   description: string | null,
 ) {
+  await exigerUtilisateur();
   const desc = description?.trim() || null;
   await db
     .insert(surMesureMapping)
@@ -59,26 +64,11 @@ export type OptionConfigurateurInput = {
   position?: number;
 };
 
-const versOptionSM = (r: typeof optionsConfigurateur.$inferSelect): OptionSM => ({
-  id: r.id,
-  label: r.label,
-  type: (["surface", "surface_forfait", "unite"].includes(r.type) ? r.type : "surface") as OptionType,
-  prix: Number(r.prix ?? 0),
-  forfait: r.forfait != null ? Number(r.forfait) : undefined,
-  defL: r.defL != null ? Number(r.defL) : undefined,
-  defH: r.defH != null ? Number(r.defH) : undefined,
-  actif: r.actif,
-});
-
 // Liste des options (actives par défaut ; `tousLesEtats` = retirées incluses).
-// Table vide (avant amorçage) → liste codée par défaut.
+// Hors CRM (espace client, arrière-plan) : `lib/options-configurateur`.
 export async function getOptionsConfigurateur(tousLesEtats = false): Promise<OptionSM[]> {
-  const rows = await db
-    .select()
-    .from(optionsConfigurateur)
-    .orderBy(asc(optionsConfigurateur.position), asc(optionsConfigurateur.label));
-  if (rows.length === 0) return OPTIONS.map((o) => ({ ...o, actif: true }));
-  return rows.filter((r) => tousLesEtats || r.actif).map(versOptionSM);
+  await exigerUtilisateur();
+  return chargerOptionsConfigurateur(tousLesEtats);
 }
 
 // Slug stable depuis le libellé (« Store Motorisé » → « store_motorise »), unique.
@@ -120,6 +110,7 @@ const valeursOption = (data: OptionConfigurateurInput) => ({
 
 // Ajoute une option (proposée immédiatement dans le configurateur).
 export async function addOptionConfigurateur(data: OptionConfigurateurInput) {
+  await exigerUtilisateur();
   const err = validerOption(data);
   if (err) return { ok: false as const, error: err };
   // Amorçage tardif : si la table est encore vide, on y copie d'abord les
@@ -156,6 +147,7 @@ export async function addOptionConfigurateur(data: OptionConfigurateurInput) {
 
 // Modifie une option (le slug ne change pas : les devis existants y font référence).
 export async function updateOptionConfigurateur(id: string, data: OptionConfigurateurInput) {
+  await exigerUtilisateur();
   const err = validerOption(data);
   if (err) return { ok: false as const, error: err };
   await db.update(optionsConfigurateur).set(valeursOption(data)).where(eq(optionsConfigurateur.id, id));
@@ -167,6 +159,7 @@ export async function updateOptionConfigurateur(id: string, data: OptionConfigur
 // Retire (actif = false) ou réactive une option. On ne supprime pas la ligne :
 // les devis déjà composés référencent son id et doivent pouvoir se rouvrir.
 export async function setOptionConfigurateurActive(id: string, actif: boolean) {
+  await exigerUtilisateur();
   await db.update(optionsConfigurateur).set({ actif }).where(eq(optionsConfigurateur.id, id));
   revalidatePath("/reglages/options");
   revalidatePath("/reglages/sur-mesure");
@@ -188,6 +181,7 @@ export type ProduitCatalogueDTO = {
 export async function getProduitsCatalogue(
   tousLesEtats = false,
 ): Promise<ProduitCatalogueDTO[]> {
+  await exigerUtilisateur();
   const rows = await db
     .select()
     .from(produitsCatalogue)
@@ -216,6 +210,7 @@ type ProduitInput = {
 
 // Crée un produit. Ouvert à toute l'équipe.
 export async function addProduitCatalogue(data: ProduitInput) {
+  await exigerUtilisateur();
   if (!data.nom?.trim())
     return { ok: false as const, error: "Le nom est obligatoire." };
 
@@ -237,6 +232,7 @@ export async function addProduitCatalogue(data: ProduitInput) {
 
 // Met à jour un produit. Ouvert à toute l'équipe.
 export async function updateProduitCatalogue(id: string, data: ProduitInput) {
+  await exigerUtilisateur();
   await db
     .update(produitsCatalogue)
     .set({
@@ -255,6 +251,7 @@ export async function updateProduitCatalogue(id: string, data: ProduitInput) {
 
 // Supprime un produit. Ouvert à toute l'équipe (confirmation côté interface).
 export async function deleteProduitCatalogue(id: string) {
+  await exigerUtilisateur();
   await db.delete(produitsCatalogue).where(eq(produitsCatalogue.id, id));
   revalidatePath("/reglages/produits");
   return { ok: true as const, error: null };

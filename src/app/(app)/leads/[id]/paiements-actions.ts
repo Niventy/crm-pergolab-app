@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { echanges, leads, paiements } from "@/db/schema";
-import { currentUserId } from "@/lib/current-user";
+import { currentUserId, exigerUtilisateur } from "@/lib/current-user";
 import { r2 } from "@/lib/devis-calc";
 import { formatEurosCents, formatDate } from "@/lib/format";
 import { MODES_PAIEMENT } from "./paiements-meta";
@@ -51,6 +51,7 @@ export async function addPaiement(
   leadId: string,
   data: { date: string; montant: string | number; mode: string; reference?: string | null },
 ) {
+  await exigerUtilisateur();
   const montant = r2(Number(String(data.montant).replace(",", ".")));
   if (!(montant > 0)) return { ok: false as const, error: "Montant invalide." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data.date))
@@ -86,6 +87,7 @@ export async function addPaiement(
 }
 
 export async function deletePaiement(leadId: string, id: string) {
+  await exigerUtilisateur();
   const [p] = await db
     .select()
     .from(paiements)

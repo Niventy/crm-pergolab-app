@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { leads, stages, notes, echanges, profiles, devis } from "@/db/schema";
 import { normaliserCodePostal } from "@/lib/departements";
-import { currentUserId } from "@/lib/current-user";
+import { currentUserId, exigerUtilisateur } from "@/lib/current-user";
 import { notifier } from "@/lib/notifications";
 import { accepterDevis, autoAccepterDevisSiUnique, recalculerMontantsSignes } from "@/lib/devis-accepte";
 import { commentaireRequisPour, dateSignatureValide, raisonAutoPour, statutPourStage, STAGE, type StageCode } from "@/lib/pipeline";
@@ -44,6 +44,7 @@ export async function logActivite(
   type: string,
   options?: { label?: string; nextRelanceDate?: string },
 ) {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   const label = options?.label?.trim() || null;
 
@@ -138,6 +139,7 @@ export async function addMessage(
   contenu: string,
   mentions: string[],
 ) {
+  await exigerUtilisateur();
   const c = contenu.trim();
   if (!c) return { ok: false, error: "Message vide." };
   const userId = await currentUserId();
@@ -187,6 +189,7 @@ export async function changerEtape(
   raison?: string | null,
   dateSignature?: string | null,
 ) {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   const [demandee] = await db
     .select()
@@ -259,6 +262,7 @@ export async function changerEtape(
 // Marque le devis SIGNÉ par le client (un seul par lead). Fixe le montant du
 // lead et sert de base à la facturation (acompte / solde par taux de TVA).
 export async function marquerDevisAccepte(leadId: string, devisId: string, cumuler = false) {
+  await exigerUtilisateur();
   const r = await accepterDevis(leadId, devisId, { cumuler });
   if (r.ok) {
     const [d] = await db
@@ -288,6 +292,7 @@ export async function marquerDevisAccepte(leadId: string, devisId: string, cumul
 // Créer ≠ envoyer : on journalise « Devis créé » ; c'est l'ENVOI réel (Gmail ou
 // Pennylane) qui fait avancer la fiche en « Devis envoyé » et programme la relance.
 export async function creerDevis(leadId: string, lines: DevisLine[], config?: unknown) {
+  await exigerUtilisateur();
   const r = await creerDevisPennylane(leadId, lines, config);
   if (!r.ok) return { ...r, appUrl: null as string | null };
 
@@ -319,6 +324,7 @@ export async function creerDevis(leadId: string, lines: DevisLine[], config?: un
 // proposer 2 variantes, ex. avec / sans options). La clause est retirée puis
 // ré-ajoutée automatiquement pour éviter tout doublon.
 export async function dupliquerDevis(leadId: string, quoteId: string) {
+  await exigerUtilisateur();
   // Source = l'instantané CRM (exactement ce qui a été composé et enregistré,
   // textes compris) ; Pennylane seulement pour un devis ancien sans instantané.
   const [orig] = await db
@@ -346,6 +352,7 @@ export async function dupliquerDevis(leadId: string, quoteId: string) {
 
 // Charge les lignes d'un devis existant (pour le rééditer dans le CRM).
 export async function getDevisLines(quoteId: string) {
+  await exigerUtilisateur();
   return getQuoteLines(quoteId);
 }
 
@@ -359,6 +366,7 @@ export async function modifierDevis(
   lines: DevisLine[],
   config?: unknown,
 ) {
+  await exigerUtilisateur();
   const [row] = await db
     .select({ accepteAt: devis.accepteAt })
     .from(devis)
@@ -398,6 +406,7 @@ export async function modifierDevis(
 // Pennylane n'expose pas de suppression de devis : le brouillon y reste, à
 // archiver à la main si besoin (signalé à l'ADV).
 export async function supprimerDevis(leadId: string, devisId: string) {
+  await exigerUtilisateur();
   const d = await db.query.devis.findFirst({
     where: and(eq(devis.id, devisId), eq(devis.leadId, leadId)),
   });
@@ -461,11 +470,13 @@ export async function supprimerDevis(leadId: string, devisId: string) {
 
 // URL de l'éditeur Pennylane pour un devis déjà créé.
 export async function devisAppUrl(quoteId: string) {
+  await exigerUtilisateur();
   return buildQuoteAppUrl(quoteId);
 }
 
 // URL fraîche du PDF d'un devis Pennylane (le lien expire ~30 min).
 export async function devisPdfUrl(quoteId: string) {
+  await exigerUtilisateur();
   return getQuotePdfUrl(quoteId);
 }
 
@@ -473,12 +484,14 @@ export async function devisPdfUrl(quoteId: string) {
 // Le CONTACT signataire est créé automatiquement s'il manque (sinon Pennylane
 // affiche « contact indisponible ») — plus de bouton technique à cliquer avant.
 export async function devisSignatureUrl(quoteId: string, leadId?: string) {
+  await exigerUtilisateur();
   if (leadId) await assurerContactPennylane(leadId).catch(() => undefined);
   return buildEsignatureUrl(quoteId);
 }
 
 // Crée le contact signataire manquant sur le client Pennylane (pour la signature).
 export async function creerContactSignataire(leadId: string) {
+  await exigerUtilisateur();
   return assurerContactPennylane(leadId);
 }
 
@@ -486,6 +499,7 @@ export async function creerContactSignataire(leadId: string) {
 // juste après un glisser-déposer dans le Kanban, où le commentaire n'est pas
 // bloquant — contrairement au rail de la fiche).
 export async function ajouterCommentaireEtape(leadId: string, commentaire: string) {
+  await exigerUtilisateur();
   const c = commentaire.trim();
   if (!c) return { ok: false as const, error: "Commentaire vide." };
   const [dernier] = await db
@@ -507,6 +521,7 @@ export async function ajouterCommentaireEtape(leadId: string, commentaire: strin
 // Attribue / réassigne le lead à un responsable (ou null pour désassigner).
 // Journalise QUI a attribué le lead (et à qui) dans l'activité.
 export async function assignLead(leadId: string, assignedTo: string | null) {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   await db
     .update(leads)
@@ -580,6 +595,7 @@ export async function saveEncaissement(
   leadId: string,
   data: EncaissementInput,
 ) {
+  await exigerUtilisateur();
   const num = (v?: string | null) => {
     const t = (v ?? "").toString().trim().replace(",", ".");
     if (t === "") return null;
@@ -650,6 +666,7 @@ const CHANTIER_LABELS: Record<keyof ChantierInput, string> = {
 };
 
 export async function saveChantier(leadId: string, data: ChantierInput) {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   const [current] = await db.select().from(leads).where(eq(leads.id, leadId)).limit(1);
   if (!current) return { ok: false as const, error: "Fiche introuvable." };
@@ -716,6 +733,7 @@ export async function saveLeadChamps(
   leadId: string,
   data: Record<string, string | null>,
 ) {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   const keys = Object.keys(data).filter((k) => k in CHAMPS_CLIENT);
   if (keys.length === 0) return { ok: false as const, error: "Aucun champ." };

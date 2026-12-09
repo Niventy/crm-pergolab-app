@@ -4,7 +4,7 @@ import { asc, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { echanges, leads, poseurs } from "@/db/schema";
-import { currentUserId } from "@/lib/current-user";
+import { currentUserId, exigerUtilisateur } from "@/lib/current-user";
 
 export type PoseurDTO = {
   id: string;
@@ -16,6 +16,7 @@ export type PoseurDTO = {
 // Liste des poseurs (actifs par défaut ; `tousLesEtats` = retirés inclus, pour
 // l'écran Réglages et pour afficher le poseur d'un ancien chantier).
 export async function getPoseurs(tousLesEtats = false): Promise<PoseurDTO[]> {
+  await exigerUtilisateur();
   const rows = await db.select().from(poseurs).orderBy(asc(poseurs.nom));
   return rows
     .filter((r) => tousLesEtats || r.actif)
@@ -30,6 +31,7 @@ function revaliderChantiers(leadId?: string) {
 
 // Affecte (ou retire, `null`) le poseur d'une fiche — à un clic, journalisé.
 export async function setPoseurLead(leadId: string, poseurId: string | null) {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   const [current] = await db
     .select({ poseurId: leads.poseurId })
@@ -70,6 +72,7 @@ export async function creerPoseur(data: {
   telephone?: string | null;
   leadId?: string;
 }) {
+  await exigerUtilisateur();
   const nom = data.nom?.trim().replace(/\s+/g, " ");
   if (!nom) return { ok: false as const, error: "Le nom du poseur est obligatoire." };
 
@@ -96,6 +99,7 @@ export async function creerPoseur(data: {
 
 // Renomme / complète un poseur (le nom change sur toutes ses fiches).
 export async function updatePoseur(id: string, data: { nom: string; telephone?: string | null }) {
+  await exigerUtilisateur();
   const nom = data.nom?.trim().replace(/\s+/g, " ");
   if (!nom) return { ok: false as const, error: "Le nom du poseur est obligatoire." };
   const [doublon] = await db.select({ id: poseurs.id }).from(poseurs).where(memeNom(nom)).limit(1);
@@ -114,6 +118,7 @@ export async function updatePoseur(id: string, data: { nom: string; telephone?: 
 // Retire (actif = false) ou réactive un poseur. On ne supprime pas la ligne :
 // ses chantiers passés gardent son nom.
 export async function setPoseurActif(id: string, actif: boolean) {
+  await exigerUtilisateur();
   await db.update(poseurs).set({ actif }).where(eq(poseurs.id, id));
   revalidatePath("/reglages/poseurs");
   revaliderChantiers();
@@ -122,6 +127,7 @@ export async function setPoseurActif(id: string, actif: boolean) {
 
 // Nombre de chantiers (fiches non supprimées) par poseur — écran Réglages.
 export async function getChantiersParPoseur(): Promise<Record<string, number>> {
+  await exigerUtilisateur();
   const rows = await db
     .select({ id: leads.poseurId, n: sql<number>`count(*)::int` })
     .from(leads)

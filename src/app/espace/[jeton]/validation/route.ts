@@ -15,6 +15,7 @@ import {
   type SchemaEnregistre,
 } from "@/lib/schema-production";
 import { urlPublique } from "@/lib/url-publique";
+import { origineEtrangere } from "@/lib/origine";
 
 // Le client envoie SA configuration (configurateur de l'espace client) : elle
 // devient le schéma de production validé (statut « validee »), avec les écarts
@@ -25,8 +26,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ jeton: 
   const { jeton } = await params;
   const erreur = (message: string, status = 400) => NextResponse.json({ ok: false, error: message }, { status });
 
-  const origin = req.headers.get("origin");
-  if (origin && new URL(origin).host !== req.headers.get("host")) return erreur("Origine refusée.", 403);
+  if (origineEtrangere(req)) return erreur("Origine refusée.", 403);
   const leadId = await resoudreJeton(jeton);
   if (!leadId) return erreur("Lien invalide ou expiré.", 404);
 

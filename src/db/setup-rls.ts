@@ -3,110 +3,56 @@ config({ path: ".env.local" });
 
 import postgres from "postgres";
 
-// Active la Row Level Security sur toutes les tables et crée les politiques.
-// Règle métier : seuls les membres authentifiés accèdent aux données.
-// (Équipe restreinte et de confiance -> accès partagé à tous les leads.)
-//
-// - role `anon`          : aucun accès (RLS sans politique = tout bloqué).
-// - role `authenticated` : accès complet aux données métier.
-// - role `service_role`  : contourne la RLS (webhook entrant, étape 7).
+// Active la Row Level Security sur toutes les tables et FERME l'API REST
+// Supabase : aucune politique, aucun droit pour anon / authenticated (audit du
+// 09/12/2026, migration 0059). Le CRM passe par Drizzle (rôle postgres) ; le
+// service_role contourne la RLS. Toute NOUVELLE table : l'ajouter ici.
 // - profiles : lecture pour tous les membres, modification de sa propre fiche.
 const SQL = `
--- Activer la RLS
+-- RLS activée partout, AUCUNE politique, AUCUN droit pour anon / authenticated
+-- (migration 0059) : l'API REST Supabase est fermée, le CRM passe par Drizzle.
 alter table public.profiles enable row level security;
-alter table public.stages   enable row level security;
-alter table public.leads    enable row level security;
-alter table public.notes    enable row level security;
+alter table public.stages enable row level security;
+alter table public.leads enable row level security;
+alter table public.notes enable row level security;
 alter table public.echanges enable row level security;
-alter table public.devis    enable row level security;
-
--- profiles : lecture par tous les membres, écriture sur sa propre fiche
-drop policy if exists "profiles_select_authenticated" on public.profiles;
-create policy "profiles_select_authenticated"
-  on public.profiles for select to authenticated using (true);
-
-drop policy if exists "profiles_update_own" on public.profiles;
-create policy "profiles_update_own"
-  on public.profiles for update to authenticated
-  using (auth.uid() = id) with check (auth.uid() = id);
-
--- stages : accès complet aux membres
-drop policy if exists "stages_all_authenticated" on public.stages;
-create policy "stages_all_authenticated"
-  on public.stages for all to authenticated using (true) with check (true);
-
--- leads : accès complet aux membres
-drop policy if exists "leads_all_authenticated" on public.leads;
-create policy "leads_all_authenticated"
-  on public.leads for all to authenticated using (true) with check (true);
-
--- notes : accès complet aux membres
-drop policy if exists "notes_all_authenticated" on public.notes;
-create policy "notes_all_authenticated"
-  on public.notes for all to authenticated using (true) with check (true);
-
--- echanges : accès complet aux membres
-drop policy if exists "echanges_all_authenticated" on public.echanges;
-create policy "echanges_all_authenticated"
-  on public.echanges for all to authenticated using (true) with check (true);
-
--- devis : accès complet aux membres
-drop policy if exists "devis_all_authenticated" on public.devis;
-create policy "devis_all_authenticated"
-  on public.devis for all to authenticated using (true) with check (true);
-
--- Tables ajoutées ensuite (aussi couvertes par la migration 0022, idempotent).
-alter table public.factures           enable row level security;
-alter table public.documents          enable row level security;
-alter table public.notifications      enable row level security;
-alter table public.taches             enable row level security;
+alter table public.devis enable row level security;
+alter table public.factures enable row level security;
+alter table public.documents enable row level security;
+alter table public.notifications enable row level security;
+alter table public.taches enable row level security;
 alter table public.produits_catalogue enable row level security;
 alter table public.sur_mesure_mapping enable row level security;
-alter table public.paiements          enable row level security;
+alter table public.paiements enable row level security;
 alter table public.options_configurateur enable row level security;
-alter table public.poseurs            enable row level security;
--- Espace client : jetons d'accès → RLS SANS politique (REST fermée à tous).
-alter table public.acces_client       enable row level security;
+alter table public.poseurs enable row level security;
+alter table public.acces_client enable row level security;
 alter table public.validations_chantier enable row level security;
-alter table public.parametres         enable row level security;
+alter table public.parametres enable row level security;
+alter table public.comptes_google enable row level security;
 
-drop policy if exists "parametres_all_authenticated" on public.parametres;
-create policy "parametres_all_authenticated"
-  on public.parametres for all to authenticated using (true) with check (true);
-
-drop policy if exists "poseurs_all_authenticated" on public.poseurs;
-create policy "poseurs_all_authenticated"
-  on public.poseurs for all to authenticated using (true) with check (true);
-
-drop policy if exists "options_configurateur_all_authenticated" on public.options_configurateur;
-create policy "options_configurateur_all_authenticated"
-  on public.options_configurateur for all to authenticated using (true) with check (true);
-
-drop policy if exists "paiements_all_authenticated" on public.paiements;
-create policy "paiements_all_authenticated"
-  on public.paiements for all to authenticated using (true) with check (true);
+drop policy if exists "profiles_select_authenticated" on public.profiles;
+drop policy if exists "profiles_update_own" on public.profiles;
+drop policy if exists "stages_all_authenticated" on public.stages;
+drop policy if exists "leads_all_authenticated" on public.leads;
+drop policy if exists "notes_all_authenticated" on public.notes;
+drop policy if exists "echanges_all_authenticated" on public.echanges;
+drop policy if exists "devis_all_authenticated" on public.devis;
 drop policy if exists "factures_all_authenticated" on public.factures;
-create policy "factures_all_authenticated"
-  on public.factures for all to authenticated using (true) with check (true);
 drop policy if exists "documents_all_authenticated" on public.documents;
-create policy "documents_all_authenticated"
-  on public.documents for all to authenticated using (true) with check (true);
-drop policy if exists "produits_catalogue_all_authenticated" on public.produits_catalogue;
-create policy "produits_catalogue_all_authenticated"
-  on public.produits_catalogue for all to authenticated using (true) with check (true);
-drop policy if exists "sur_mesure_mapping_all_authenticated" on public.sur_mesure_mapping;
-create policy "sur_mesure_mapping_all_authenticated"
-  on public.sur_mesure_mapping for all to authenticated using (true) with check (true);
-
--- Données personnelles : chacun ne voit que les siennes.
 drop policy if exists "notifications_own" on public.notifications;
-create policy "notifications_own"
-  on public.notifications for all to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
 drop policy if exists "taches_own" on public.taches;
-create policy "taches_own"
-  on public.taches for all to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "produits_catalogue_all_authenticated" on public.produits_catalogue;
+drop policy if exists "sur_mesure_mapping_all_authenticated" on public.sur_mesure_mapping;
+drop policy if exists "paiements_all_authenticated" on public.paiements;
+drop policy if exists "options_configurateur_all_authenticated" on public.options_configurateur;
+drop policy if exists "poseurs_all_authenticated" on public.poseurs;
+drop policy if exists "parametres_all_authenticated" on public.parametres;
+
+revoke all on all tables in schema public from anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;
+alter default privileges in schema public revoke all on tables from anon, authenticated;
+alter default privileges in schema public revoke all on sequences from anon, authenticated;
 `;
 
 async function main() {
@@ -117,7 +63,7 @@ async function main() {
 
   const client = postgres(connectionString, { prepare: false, max: 1 });
 
-  console.log("Activation de la RLS et création des politiques…");
+  console.log("Activation de la RLS et fermeture de l'API REST…");
   await client.unsafe(SQL);
 
   // Vérification : liste l'état RLS des tables du schéma public.

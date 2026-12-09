@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { leads, stages } from "@/db/schema";
 import { normaliserCodePostal } from "@/lib/departements";
-import { currentUserId, isAdmin } from "@/lib/current-user";
+import { currentUserId, isAdmin, exigerUtilisateur } from "@/lib/current-user";
 import { autoAccepterDevisSiUnique } from "@/lib/devis-accepte";
 import { statutPourStage } from "@/lib/pipeline";
 import { etapeEffective } from "@/lib/pipeline-server";
@@ -69,6 +69,7 @@ const intOrNull = (v: string) => {
 };
 
 export async function updateLead(leadId: string, data: LeadEditInput) {
+  await exigerUtilisateur();
   if (!data.nom?.trim()) {
     throw new Error("Le nom est requis.");
   }

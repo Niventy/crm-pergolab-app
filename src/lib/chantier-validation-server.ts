@@ -20,7 +20,7 @@ import {
   type ConfigClient,
   type DetailsClient,
 } from "@/lib/schema-production";
-import { getOptionsConfigurateur } from "@/app/(app)/reglages/actions";
+import { chargerOptionsConfigurateur as getOptionsConfigurateur } from "@/lib/options-configurateur";
 import type { OptionSM } from "@/app/(app)/leads/[id]/devis/[devisId]/sur-mesure";
 
 // Devis de référence du chantier : le devis signé, sinon le plus récent retenu.

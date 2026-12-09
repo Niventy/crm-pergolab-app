@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { echanges, leads, stages } from "@/db/schema";
-import { currentUserId } from "@/lib/current-user";
+import { currentUserId, exigerUtilisateur } from "@/lib/current-user";
 import { STAGE, type StageCode } from "@/lib/pipeline";
 import { stageParCode } from "@/lib/pipeline-server";
 import { annulerRdvAgenda, syncRdvAgenda } from "@/lib/rdv-agenda";
@@ -57,6 +57,7 @@ async function deplacer(
 // Appel sans réponse : journalise la tentative, marque le 1er contact tenté,
 // passe en « Pas de réponse » et programme la relance (par défaut +2 j).
 export async function pasDeReponse(leadId: string, relanceDate: string | null) {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   if (relanceDate && !DATE_RE.test(relanceDate))
     return { ok: false as const, error: "Date de relance invalide." };
@@ -89,6 +90,7 @@ export async function fixerRdv(
   leadId: string,
   data: { date: string; heure?: string | null; type: "physique" | "visio" | "telephone" },
 ) {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   if (!DATE_RE.test(data.date)) return { ok: false as const, error: "Date invalide." };
   const heure = data.heure?.trim() || null;
@@ -153,6 +155,7 @@ export async function fixerRdv(
 // Google à venir est supprimé (annulation envoyée au client), un RDV passé reste
 // dans l'agenda. Le prochain « RDV fixé » crée un nouvel évènement.
 export async function rdvAReprogrammer(leadId: string, commentaire?: string | null) {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   // RDV téléphonique manqué : la fiche quitte « RDV Téléphonique » pour l'étape dédiée.
   const [l] = await db
@@ -179,6 +182,7 @@ export async function rdvAReprogrammer(leadId: string, commentaire?: string | nu
 
 // Le devis est à rédiger : étape « Devis à envoyer » (jamais en arrière).
 export async function devisAEnvoyer(leadId: string) {
+  await exigerUtilisateur();
   const userId = await currentUserId();
   const bouge = await deplacer(leadId, STAGE.DEVIS_A_ENVOYER, userId, { seulementEnAvant: true });
   if (bouge) {
@@ -194,6 +198,7 @@ export async function devisAEnvoyer(leadId: string) {
 // Réactive un prospect perdu : retour en « Rappeler », statut en cours, raison
 // de perte effacée, commentaire obligatoire (pourquoi on le rappelle).
 export async function reactiverLead(leadId: string, commentaire: string) {
+  await exigerUtilisateur();
   const c = commentaire.trim();
   if (!c) return { ok: false as const, error: "Indique pourquoi tu réactives cette fiche." };
   const userId = await currentUserId();

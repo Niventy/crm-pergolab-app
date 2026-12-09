@@ -3,6 +3,9 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { profiles } from "@/db/schema";
 
 export type LoginState = { error: string | null };
 
@@ -22,6 +25,16 @@ export async function login(
 
   if (error) {
     return { error: "Identifiants invalides." };
+  }
+
+  // Compte sans profil ou désactivé (membre parti) : pas d'accès au CRM.
+  const { data } = await supabase.auth.getUser();
+  const [p] = data.user
+    ? await db.select({ actif: profiles.actif }).from(profiles).where(eq(profiles.id, data.user.id)).limit(1)
+    : [];
+  if (!p?.actif) {
+    await supabase.auth.signOut();
+    return { error: "Ce compte n'a pas accès au CRM. Contactez l'administrateur." };
   }
 
   revalidatePath("/", "layout");

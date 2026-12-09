@@ -4,7 +4,7 @@ import { inArray, isNotNull, and } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { leads, echanges } from "@/db/schema";
-import { currentUserId, isAdmin } from "@/lib/current-user";
+import { currentUserId, isAdmin, exigerUtilisateur } from "@/lib/current-user";
 
 function revalidate() {
   revalidatePath("/liste");
@@ -20,6 +20,7 @@ const REFUS = { ok: false as const, error: "Réservé aux admins.", count: 0 };
 // Réservé aux admins — une suppression était possible par n'importe quel membre,
 // définitive et en masse.
 export async function deleteLeads(ids: string[]) {
+  await exigerUtilisateur();
   if (!(await isAdmin())) return REFUS;
   if (ids.length === 0) return { ok: true as const, error: null, count: 0 };
   const userId = await currentUserId();
@@ -35,11 +36,13 @@ export async function deleteLeads(ids: string[]) {
 }
 
 export async function deleteLead(id: string) {
+  await exigerUtilisateur();
   return deleteLeads([id]);
 }
 
 // Restaure des leads depuis la corbeille.
 export async function restoreLeads(ids: string[]) {
+  await exigerUtilisateur();
   if (!(await isAdmin())) return REFUS;
   if (ids.length === 0) return { ok: true as const, error: null, count: 0 };
   const userId = await currentUserId();
@@ -57,6 +60,7 @@ export async function restoreLeads(ids: string[]) {
 // Suppression DÉFINITIVE (uniquement depuis la corbeille) : notes / échanges /
 // devis / factures / documents suivent en cascade.
 export async function purgeLeads(ids: string[]) {
+  await exigerUtilisateur();
   if (!(await isAdmin())) return REFUS;
   if (ids.length === 0) return { ok: true as const, error: null, count: 0 };
   await db
@@ -67,10 +71,12 @@ export async function purgeLeads(ids: string[]) {
 }
 
 export async function restoreLead(id: string) {
+  await exigerUtilisateur();
   return restoreLeads([id]);
 }
 
 // Suppression définitive unitaire d'une fiche déjà en corbeille.
 export async function purgeLead(id: string) {
+  await exigerUtilisateur();
   return purgeLeads([id]);
 }
