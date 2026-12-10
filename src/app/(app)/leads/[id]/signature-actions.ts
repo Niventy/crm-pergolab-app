@@ -76,12 +76,12 @@ export async function deposerSchemaFabricant(leadId: string, formData: FormData)
   return { ok: true as const, error: null };
 }
 
-export async function envoyerSignatureDocage(leadId: string, documentsIds: string[] = []) {
+export async function envoyerSignatureDocage(leadId: string, documentsIds: string[] = [], sensLames: string | null = null) {
   await exigerUtilisateur();
   const u = await moi();
   if (!u) return { ok: false as const, error: "Non connecté." };
   const ids = documentsIds.filter((d) => /^[0-9a-f-]{36}$/i.test(d)).slice(0, 30);
-  const r = await envoyerEnSignature(leadId, u, await createClient(), { origin: await origine(), documentsIds: ids });
+  const r = await envoyerEnSignature(leadId, u, await createClient(), { origin: await origine(), documentsIds: ids, sensLames });
   revalidatePath(`/leads/${leadId}`);
   return r;
 }

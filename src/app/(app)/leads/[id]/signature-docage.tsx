@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { formatHorodatage } from "@/lib/format";
 import { ouvrirDans } from "@/lib/ouvrir-dans";
+import { SENS_LAMES } from "@/lib/schema-production";
 import { getDocumentUrl } from "./documents-actions";
 import {
   annulerSignatureDocage,
@@ -29,6 +30,8 @@ export type SignatureDocageDTO = {
   integrePossible: boolean; // une boîte Gmail d'envoi est connectée → mode intégré
   espaceLien: string | null; // /espace/<jeton> (aperçu comme le client)
   documents: { id: string; nom: string; partage: string }[]; // joignables à l'envoi
+  lames: boolean; // pergola à lames : sens des lames exigé sur le document
+  sensLames: string | null; // déjà connu (précisions du client / plan préparé)
 };
 
 const BTN =
@@ -115,6 +118,7 @@ export function EnvoiSignatureDocage({
   const [envoi, setEnvoi] = useState(false);
   // Documents déjà partagés : cochés d'office (ils seront rappelés dans l'email).
   const [joints, setJoints] = useState<string[]>(() => signature.documents.filter((d) => d.partage === "client").map((d) => d.id));
+  const [sens, setSens] = useState<string | null>(signature.sensLames);
   const enCours = signature.statut === "en_cours";
   // En cours : canal réellement retenu (Docage refuse le SMS hors production) ;
   // avant l'envoi : SMS si mobile (repli email automatique si Docage le refuse).
@@ -231,9 +235,29 @@ export function EnvoiSignatureDocage({
         }
         confirmLabel="Envoyer"
         pending={pending}
-        onConfirm={() => agir(() => envoyerSignatureDocage(leadId, joints), "Envoyé")}
+        onConfirm={() => {
+          if (signature.lames && !sens) return void toast.error("Indiquez le sens des lames.");
+          agir(() => envoyerSignatureDocage(leadId, joints, sens), "Envoyé");
+        }}
         onCancel={() => !pending && setEnvoi(false)}
       >
+        {signature.lames ? (
+          <div className="mb-3 space-y-1.5 text-sm">
+            <p className="font-semibold">Sens des lames (indiqué sur le document signé) :</p>
+            <div className="flex flex-wrap gap-1.5">
+              {SENS_LAMES.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setSens(s.id)}
+                  className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${sens === s.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-white hover:bg-muted"}`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         {signature.integrePossible && signature.documents.length ? (
           <div className="space-y-1.5 text-sm">
             <p className="font-semibold">Documents à joindre (visibles dans son espace) :</p>

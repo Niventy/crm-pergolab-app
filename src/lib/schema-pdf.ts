@@ -3,7 +3,7 @@ import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont, type PDFPage } 
 // PDF du schéma de production à faire signer au client (2ᵉ signature, après le
 // devis) : configuration vérifiée par l'ADV, précisions de pose, modifications
 // par rapport au devis signé, mention d'accord et cadre de signature. Page 1 :
-// schéma du fabricant s'il est déposé. Envoyé en signature électronique (Docage,
+// schéma du fabricant s'il est déposé (le croquis CRM est alors omis). Envoyé en signature électronique (Docage,
 // ou à la main) puis rejoint signé à la fiche.
 
 export type DonneesSchemaPdf = {
@@ -145,7 +145,7 @@ export async function genererSchemaPdf(d: DonneesSchemaPdf): Promise<Uint8Array>
     const h = img.height * echelle;
     const x = MARGE + (utile - w) / 2;
     const yImg = bas + (hDispo - h) / 2;
-    page.drawRectangle({ x: MARGE - 6, y: bas - 6, width: utile + 12, height: hDispo + 12, borderColor: GRIS, borderWidth: 0.6 });
+    page.drawRectangle({ x: MARGE - 6, y: bas - 6, width: utile + 12, height: hDispo + 12, borderColor: BLEU, borderWidth: 1.4 });
     page.drawImage(img, { x, y: yImg, width: w, height: h });
     const legende = coupe(
       "Schéma de fabrication établi par notre fabricant : c'est exactement ce modèle (dimensions, pose, équipements) qui sera produit. Le détail de la configuration et votre accord figurent dans les pages suivantes.",
@@ -182,7 +182,9 @@ export async function genererSchemaPdf(d: DonneesSchemaPdf): Promise<Uint8Array>
   titre("Configuration à fabriquer");
   puces(d.configuration);
 
-  if (d.plan?.largeurMm && d.plan.avanceeMm) {
+  // Croquis du CRM (vue de dessus) : seulement SANS schéma du fabricant — sinon
+  // deux dessins se contrediraient, seul celui du fabricant fait foi.
+  if (!d.visuel && d.plan?.largeurMm && d.plan.avanceeMm) {
     titre("Plan — vue de dessus (cotes en mm)");
     place(250);
     y = dessinerPlan(page, d.plan, f, fb, y);

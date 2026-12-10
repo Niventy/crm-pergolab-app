@@ -35,6 +35,7 @@ import {
   ecartsConfig,
   estFermeture,
   OUVERTURES,
+  SENS_LAMES,
   resumeConfig,
   resumeDetails,
   SOLS,
@@ -111,6 +112,7 @@ export function Configurateur({
     adv?.detailsInitiaux ?? (detailsInitiaux ? { ...detailsInitiaux, photos: [] } : null) ?? {
       coteMaison: initiale.pose === "adossee" ? "back" : null,
       ouvertureLames: null,
+      sensLames: null,
       sol: null,
       solPrecision: null,
       hauteurDispoMm: null,
@@ -141,6 +143,7 @@ export function Configurateur({
     !c.largeurMm || c.largeurMm < 1000 ? "la largeur" : null,
     !c.avanceeMm || c.avanceeMm < 1000 ? "l'avancée" : null,
     c.pose === "adossee" && !details.coteMaison ? "le côté de votre maison" : null,
+    modele.lames && !details.sensLames ? "le sens des lames" : null,
     modele.lames && !details.ouvertureLames ? "le sens d'ouverture des lames" : null,
     !details.sol ? "le type de sol" : null,
   ].filter((x): x is string => !!x);
@@ -528,6 +531,15 @@ export function Configurateur({
 
       {/* 7 · Précisions de pose */}
       <Etape n={equipements.length ? 7 : 6} titre="Précisions pour la pose">
+        {modele.lames ? (
+          <Question label="Sens des lames" aide="Par rapport à la façade de la maison.">
+            <Puces
+              options={SENS_LAMES.map((s) => ({ id: s.id, label: s.label }))}
+              valeur={details.sensLames ?? null}
+              onChange={(v) => setD("sensLames", v as DetailsClient["sensLames"])}
+            />
+          </Question>
+        ) : null}
         {modele.lames ? (
           <Question
             label="Vers où les lames doivent-elles s'ouvrir ?"

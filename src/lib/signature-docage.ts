@@ -21,7 +21,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { db } from "@/db";
 import { comptesGoogle, documents, echanges, leads, profiles, validationsChantier } from "@/db/schema";
 import { donneesConfigurateur, validationCourante } from "@/lib/chantier-validation-server";
-import { ecartsConfig, lireSchemaEnregistre, resumeConfig } from "@/lib/schema-production";
+import { SENS_LAMES, ecartsConfig, lireSchemaEnregistre, resumeConfig, type DetailsClient, type SensLames } from "@/lib/schema-production";
+import { modeleDe } from "@/app/(app)/leads/[id]/devis/[devisId]/sur-mesure";
 import { BUCKET_DOCUMENTS, construirePdfSchema, envoyerAvecPdf } from "@/lib/schema-a-signer";
 import {
   annulerParcours,
@@ -143,7 +144,7 @@ export async function envoyerEnSignature(
   leadId: string,
   acteur: { id: string; nom: string | null; email: string | null },
   sb: SupabaseClient,
-  opts: { origin: string | null; documentsIds?: string[] } = { origin: null },
+  opts: { origin: string | null; documentsIds?: string[]; sensLames?: string | null } = { origin: null },
 ): Promise<Res> {
   if (!docageConfigure()) return ko("Docage n'est pas configuré (DOCAGE_API_EMAIL / DOCAGE_API_KEY).");
   // Le schéma du FABRICANT peut partir en signature directement (le client
@@ -176,6 +177,24 @@ export async function envoyerEnSignature(
       };
   }
   if (!schema) return ko("Schéma illisible.");
+  // Sens des lames (perpendiculaire / parallèle à la façade) : exigé sur le
+  // document signé ; choisi dans la fenêtre d'envoi, sinon celui des précisions.
+  if (modeleDe(schema.config.modele).lames) {
+    const anciens = (courante.details as DetailsClient | null) ?? null;
+    const choisi = SENS_LAMES.find((s) => s.id === opts.sensLames)?.id ?? anciens?.sensLames ?? null;
+    if (!choisi) return ko("Indiquez le sens des lames (perpendiculaire ou parallèle à la façade).");
+    if (choisi !== anciens?.sensLames) {
+      const details: DetailsClient = {
+        ...(anciens ?? { coteMaison: null, ouvertureLames: null, sol: null, solPrecision: null, hauteurDispoMm: null, photos: [] }),
+        sensLames: choisi as SensLames,
+      };
+      [courante] = await db
+        .update(validationsChantier)
+        .set({ details })
+        .where(eq(validationsChantier.id, courante.id))
+        .returning();
+    }
+  }
   const [lead] = await db
     .select({ nom: leads.nom, email: leads.email, telephone: leads.telephone, assignedTo: leads.assignedTo })
     .from(leads)

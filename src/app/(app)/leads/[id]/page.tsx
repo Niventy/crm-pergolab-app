@@ -54,6 +54,7 @@ import { MetaReponses, estLeadSite, extraireReponsesMeta } from "./meta-reponses
 import { EspaceClient } from "./espace-client";
 import { lienActif } from "@/lib/espace-client";
 import { lireSchemaEnregistre, type DetailsClient } from "@/lib/schema-production";
+import { modeleDe } from "@/app/(app)/leads/[id]/devis/[devisId]/sur-mesure";
 import { emailDisponible, stockageClientDisponible } from "@/lib/espace-client-config";
 import { MetreForm } from "./metre-form";
 import { ValidationChantier } from "./validation-chantier";
@@ -732,6 +733,8 @@ export default async function LeadPage({
                   integre: !!validation?.docageMemberId,
                   codePar: validation?.docageCodePar ?? null,
                   integrePossible: gmailPourSignature,
+                  lames: modeleDe((lireSchemaEnregistre(validation?.schema)?.config ?? editionSchema?.initiale)?.modele ?? "").lames,
+                  sensLames: (validation?.details as DetailsClient | null)?.sensLames ?? null,
                   espaceLien: accesEspace ? `/espace/${accesEspace.jeton}` : null,
                   documents: lead.documents
                     .filter((d) => !CATEGORIES_NON_PARTAGEABLES.includes(d.categorie ?? "") && d.categorie !== "visite_technique")

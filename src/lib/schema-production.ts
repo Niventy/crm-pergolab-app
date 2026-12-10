@@ -214,9 +214,18 @@ export const OUVERTURES = [
 ] as const;
 export type Ouverture = (typeof OUVERTURES)[number]["id"];
 
+// Sens de pose des lames par rapport à la façade de la maison.
+export const SENS_LAMES = [
+  { id: "perpendiculaire", label: "Perpendiculaire à la façade" },
+  { id: "parallele", label: "Parallèle à la façade" },
+] as const;
+export type SensLames = (typeof SENS_LAMES)[number]["id"];
+export const libelleSensLames = (s: string | null | undefined) => SENS_LAMES.find((x) => x.id === s)?.label ?? null;
+
 export type DetailsClient = {
   coteMaison: Cote | null;
   ouvertureLames: Ouverture | null;
+  sensLames?: SensLames | null; // absent des précisions enregistrées avant le 10/12/2026
   sol: Sol | null;
   solPrecision: string | null;
   hauteurDispoMm: number | null;
@@ -234,8 +243,10 @@ export function lireDetails(
   const lames = modeleDe(c.modele).lames;
   const cote = COTE_OK(o.coteMaison) ? o.coteMaison : null;
   const ouverture = OUVERTURES.some((x) => x.id === o.ouvertureLames) ? (o.ouvertureLames as Ouverture) : null;
+  const sens = SENS_LAMES.some((x) => x.id === o.sensLames) ? (o.sensLames as SensLames) : null;
   const sol = SOLS.some((x) => x.id === o.sol) ? (o.sol as Sol) : null;
   if (c.pose === "adossee" && !cote) return { ok: false, error: "Indiquez de quel côté se trouve votre maison." };
+  if (lames && !sens) return { ok: false, error: "Indiquez le sens des lames (perpendiculaire ou parallèle à la façade)." };
   if (lames && !ouverture) return { ok: false, error: "Indiquez le sens d'ouverture des lames souhaité." };
   if (!sol) return { ok: false, error: "Indiquez le type de sol à l'emplacement de la pergola." };
   const photos = Array.isArray(o.photos)
@@ -246,6 +257,7 @@ export function lireDetails(
     details: {
       coteMaison: c.pose === "adossee" ? cote : null,
       ouvertureLames: lames ? ouverture : null,
+      sensLames: lames ? sens : null,
       sol,
       solPrecision: texte(o.solPrecision, 500),
       hauteurDispoMm: entier(o.hauteurDispoMm, 1, 19_999),
@@ -257,6 +269,7 @@ export function lireDetails(
 export function resumeDetails(d: DetailsClient): string[] {
   return [
     d.coteMaison ? `Maison côté ${COTE_LABEL[d.coteMaison].toLowerCase()}` : null,
+    d.sensLames ? `Sens des lames : ${libelleSensLames(d.sensLames)?.toLowerCase()}` : null,
     d.ouvertureLames ? `Ouverture des lames : ${libelleOuverture(d.ouvertureLames)?.toLowerCase()}` : null,
     d.sol ? `Sol : ${libelleSol(d.sol)}${d.solPrecision ? ` (${d.solPrecision})` : ""}` : null,
     d.hauteurDispoMm ? `Hauteur disponible : ${d.hauteurDispoMm.toLocaleString("fr-FR")} mm` : null,

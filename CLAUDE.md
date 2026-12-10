@@ -234,7 +234,10 @@ recherche ⌘K et de la Liste (bouton « afficher »).
   **Docage (04/12/2026, `lib/docage.ts` client API Basic email+clé, `lib/signature-docage.ts`, `leads/[id]/signature-actions.ts`,
   `signature-docage.tsx`)** — actif dès que `DOCAGE_API_EMAIL` + `DOCAGE_API_KEY` sont définies (sinon ancien circuit Drive/manuel) :
   l'ADV dépose le **schéma du fabricant** (image PNG/JPG, document `categorie=schema_fabricant`, interne) puis « Envoyer en
-  signature » → PDF RÉGÉNÉRÉ (image du fabricant en pleine page 1, balise blanche `{{TransactionMember[Client]_Signature}}`
+  signature » → PDF RÉGÉNÉRÉ (image du fabricant en pleine page 1, PAS de croquis CRM « vue de dessus » — 10/12/2026, seul le
+  schéma du fabricant fait foi ; **sens des lames** perpendiculaire / parallèle à la façade = `details.sensLames`
+  (`SENS_LAMES`), demandé au client dans le configurateur et EXIGÉ dans la fenêtre d'envoi pour un modèle à lames,
+  imprimé dans « Précisions pour la pose » ; balise blanche `{{TransactionMember[Client]_Signature}}`
   dans le cadre = emplacement de signature, `Pages: "TXT"`) → parcours Docage (`CreateFullTransaction`, nos GUID, code
   SMS si mobile 06/07 `mobileFr`, sinon email ; 15 j). Colonnes `validations_chantier.docage_*` + `preuve_document_id`
   (migration 0054). **Envoi DIRECT (07/12/2026)** : le dépôt du schéma du fabricant + « Envoyer au client pour
