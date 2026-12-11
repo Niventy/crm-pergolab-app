@@ -26,13 +26,14 @@ export type Modele = {
 
 // Seuls le toit et les poteaux changent selon le modèle (le reste est identique).
 // Gammes commerciales : ESSENTIA (140U) / HORIZON (175U) / SIGNATURE (220).
+// Toit et poteaux : classeur vendeur + 20 % (hausse du 11/12/2026, arrondi à l'euro).
 export const MODELES: Modele[] = [
-  { code: "ESSENTIA", libelle: "Pergola Essentia", prixToit: 521.5, prixPoteau: 262.5, lames: true, genre: "f" },
-  { code: "HORIZON", libelle: "Pergola Horizon", prixToit: 588, prixPoteau: 325.5, lames: true, genre: "f" },
-  { code: "SIGNATURE", libelle: "Pergola Signature", prixToit: 707, prixPoteau: 392, lames: true, genre: "f" },
-  // Carport : toit plein 519 € HT/m² (tarif vendeur), poteaux inclus, ni LED ni
+  { code: "ESSENTIA", libelle: "Pergola Essentia", prixToit: 626, prixPoteau: 315, lames: true, genre: "f" },
+  { code: "HORIZON", libelle: "Pergola Horizon", prixToit: 706, prixPoteau: 391, lames: true, genre: "f" },
+  { code: "SIGNATURE", libelle: "Pergola Signature", prixToit: 848, prixPoteau: 470, lames: true, genre: "f" },
+  // Carport : toit plein 623 € HT/m² (tarif vendeur), poteaux inclus, ni LED ni
   // spots ni lames ; description type CARPORT avec les dimensions.
-  { code: "CARPORT", libelle: "Carport", prixToit: 519, prixPoteau: 0, lames: false, genre: "m" },
+  { code: "CARPORT", libelle: "Carport", prixToit: 623, prixPoteau: 0, lames: false, genre: "m" },
 ];
 
 // Type de pose, CHOISI explicitement dans le configurateur (avant : déduit du
@@ -54,6 +55,26 @@ export function libellePose(pose: Pose, m: Modele): string {
 }
 export const modeleDe = (code: string): Modele =>
   MODELES.find((m) => m.code === code) ?? MODELES[0];
+
+// Grilles de prix : 1 = classeur vendeur d'origine, 2 = +20 % (hausse du 11/12/2026).
+// Un devis garde la grille de sa création (`ConfigSM.tarif`, absent = 1) : rouvrir
+// le configurateur d'un ancien devis ne le fait pas passer aux nouveaux prix.
+export const TARIF_ACTUEL = 2;
+// Devis créés à partir de cet instant : nouvelle grille (mise en ligne de la hausse).
+export const HAUSSE_TARIF_2 = new Date("2026-12-11T12:50:00+01:00");
+export const tarifDuDevis = (creeLe: Date | null | undefined): number =>
+  creeLe && creeLe < HAUSSE_TARIF_2 ? 1 : TARIF_ACTUEL;
+const PRIX_TARIF_1: Record<string, Pick<Modele, "prixToit" | "prixPoteau">> = {
+  ESSENTIA: { prixToit: 521.5, prixPoteau: 262.5 },
+  HORIZON: { prixToit: 588, prixPoteau: 325.5 },
+  SIGNATURE: { prixToit: 707, prixPoteau: 392 },
+  CARPORT: { prixToit: 519, prixPoteau: 0 },
+};
+// Modèle avec les prix de la grille du devis.
+export function modelePrix(code: string, tarif: number | null | undefined): Modele {
+  const m = modeleDe(code);
+  return (tarif ?? 1) < 2 ? { ...m, ...PRIX_TARIF_1[m.code] } : m;
+}
 
 export const PRIX_LED = 28; // €/m de périmètre
 export const PRIX_ECLAIRAGE = 297.5; // €/unité (Lighting Control System)
@@ -153,6 +174,8 @@ export type ConfigSM = {
   ledLamesPrix?: number;
   // Type de pose (adossée / autoportée) ; absent = déduit des poteaux (poseDe).
   pose?: Pose | null;
+  // Grille de prix du devis (cf. TARIF_ACTUEL) ; absent = 1 (anciens devis).
+  tarif?: number;
 };
 
 type Coloris = Pick<ConfigSM, "couleur" | "couleurLames">;
@@ -247,7 +270,7 @@ export function construireLignes(
   descriptions: Record<string, string> = {},
   options: OptionSM[] = OPTIONS,
 ): Ligne[] {
-  const m = MODELES.find((x) => x.code === cfg.modele) ?? MODELES[0];
+  const m = modelePrix(cfg.modele, cfg.tarif);
   const lignes: Ligne[] = [];
   const L = cfg.toitL || 0;
   const W = cfg.toitW || 0;

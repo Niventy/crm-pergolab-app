@@ -255,6 +255,7 @@ export function DevisForm({
   config,
   lignesSnapshot,
   verrou,
+  tarif,
 }: {
   leadId: string;
   devisId: string | null;
@@ -282,6 +283,8 @@ export function DevisForm({
   config?: DevisConfig | null;
   lignesSnapshot?: LineIn[] | null;
   verrou?: { actif: boolean; motif: string } | null;
+  /** Grille de prix du configurateur pour ce devis (tarifDuDevis). */
+  tarif: number;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -825,6 +828,7 @@ export function DevisForm({
               ) : smOpen ? (
                 <>
                   <SurMesureCalc
+                    tarif={tarif}
                     descriptions={surMesureDescriptions}
                     options={options}
                     initial={smConfig}
@@ -859,6 +863,7 @@ export function DevisForm({
               {supplements.map((sup, i) => (
                 <div key={sup.key} className="mt-3">
                   <SurMesureCalc
+                    tarif={tarif}
                     descriptions={surMesureDescriptions}
                     options={options}
                     initial={sup.cfg}

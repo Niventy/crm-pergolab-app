@@ -127,8 +127,8 @@ recherche ⌘K et de la Liste (bouton « afficher »).
   (FACULTATIVE : « Devis sans pergola » / « Retirer la pergola » (`retirerPergola`,
   annulable) → devis de produits / lignes libres seuls, `config.pergola = null` ; une
   pergola supplémentaire configurée est alors promue principale ;
-  configurateur `sur-mesure-calc.tsx`, prix HT vendeur ; gammes `MODELES` = ESSENTIA /
-  HORIZON / SIGNATURE (`lames: true`) + **CARPORT** (`lames: false` : toit 519 € HT/m²,
+  configurateur `sur-mesure-calc.tsx`, prix HT vendeur (toit + poteaux des 4 gammes +20 % le 11/12/2026 : Essentia 626/315, Horizon 706/391, Signature 848/470, Carport 623 ; grilles versionnées `ConfigSM.tarif` : un devis créé avant `HAUSSE_TARIF_2` (ou une config enregistrée sans `tarif`) garde la grille 1, même configurateur rouvert — `tarifDuDevis`, `modelePrix`) ; gammes `MODELES` = ESSENTIA /
+  HORIZON / SIGNATURE (`lames: true`) + **CARPORT** (`lames: false` : toit 623 € HT/m²,
   poteaux inclus, ligne « Carport LxW », pas de LED / spots / lames) ; **pose** choisie
   explicitement (`ConfigSM.pose` adossée = 2 poteaux / autoportée = 4, `POSES`), mention
   TOUJOURS sur la ligne « … — Adossée / Autoportée » (avant : déduite des poteaux et

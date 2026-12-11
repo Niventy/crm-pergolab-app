@@ -19,7 +19,8 @@ import {
   construireLignes,
   construireLignesDevis,
   couleurOption,
-  modeleDe,
+  modelePrix,
+  TARIF_ACTUEL,
   prixOption,
   type ConfigSM,
   type Element,
@@ -53,6 +54,7 @@ export function SurMesureCalc({
   onNouvellePergola,
   titre = "1 · Configurer la pergola",
   ctaLabel,
+  tarif,
 }: {
   descriptions: Record<string, string>;
   // Options proposées (table options_configurateur) ; défaut = liste codée.
@@ -66,12 +68,16 @@ export function SurMesureCalc({
   onNouvellePergola?: () => void;
   titre?: string;
   ctaLabel?: string;
+  // Grille de prix du devis (tarifDuDevis) ; une config enregistrée garde la sienne.
+  tarif?: number;
 }) {
   // Une pergola a TOUJOURS un toit (qté 1). La POSE se choisit explicitement :
   // adossée (2 poteaux par défaut) ou autoportée (4) ; le nombre de poteaux
   // reste modifiable ensuite.
   const [modele, setModele] = useState(initial?.modele ?? MODELES[0].code);
-  const modeleSel = modeleDe(modele);
+  // Config enregistrée sans `tarif` = enregistrée avant la hausse : ancienne grille.
+  const tarifCfg = initial ? (initial.tarif ?? 1) : (tarif ?? TARIF_ACTUEL);
+  const modeleSel = modelePrix(modele, tarifCfg);
   const [pose, setPose] = useState<Pose>(initial ? poseDe(initial) : "adossee");
   const [toitL, setToitL] = useState(initial?.toitL ?? 0);
   const [toitW, setToitW] = useState(initial?.toitW ?? 0);
@@ -195,10 +201,11 @@ export function SurMesureCalc({
       ledLames,
       ledLamesPrix: ledLames ? ledLamesPrix : 0,
       pose,
+      tarif: tarifCfg,
     }),
     [
       modele, toitL, toitW, toitQte, poteaux, eclairage, elements,
-      couleur, couleurPrix, couleurStandard, couleurLames, ledLames, ledLamesPrix, pose,
+      couleur, couleurPrix, couleurStandard, couleurLames, ledLames, ledLamesPrix, pose, tarifCfg,
     ],
   );
   const apercu = useMemo(

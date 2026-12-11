@@ -10,6 +10,7 @@ import {
 } from "@/app/(app)/reglages/actions";
 import { getQuoteStatus } from "@/lib/pennylane";
 import { DevisForm, type DevisConfig } from "./devis-form";
+import { tarifDuDevis } from "./sur-mesure";
 
 export const dynamic = "force-dynamic";
 
@@ -77,6 +78,7 @@ export default async function DevisEditPage({
         leadId={id}
         devisId={devisRow?.id ?? null}
         quoteId={devisRow?.externalId ?? null}
+        tarif={tarifDuDevis(devisRow?.createdAt)}
         numero={devisRow?.numero ?? null}
         statut={statutAffiche}
         pennylaneConfigured={!!process.env.PENNYLANE_API_KEY}
